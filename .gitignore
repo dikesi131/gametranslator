@@ -1,0 +1,22 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.ruff_cache/
+.ty/
+
+# 运行时数据（SQLite 与设置文件均含 API key，不入库）
+data/
+config.json
+config.json.tmp
+
+# 测试套件（内部开发用，不随仓库分发）
+tests/
+
+# 编辑器/工具缓存
+.mypy_cache/
+.vscode/
+
+# 前端
+frontend/node_modules/
+frontend/dist/

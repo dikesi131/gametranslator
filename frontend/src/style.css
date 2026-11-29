@@ -1,0 +1,107 @@
+html, body, #app {
+  height: 100%;
+  margin: 0;
+  font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+.app-aside {
+  border-right: 1px solid var(--el-border-color-light);
+  background: #fff;
+}
+
+.app-logo {
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 16px;
+  border-bottom: 1px solid var(--el-border-color-light);
+  gap: 6px;
+}
+
+.app-main {
+  background: #f5f7fa;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.page-head h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.muted {
+  color: var(--el-text-color-secondary);
+}
+
+.small {
+  font-size: 12px;
+}
+
+.mb {
+  margin-bottom: 12px;
+}
+
+.path {
+  font-family: Consolas, monospace;
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.cell-text {
+  white-space: pre-wrap;
+  word-break: break-all;
+  line-height: 1.5;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.toolbar .spacer {
+  flex: 1;
+}
+
+.pager {
+  margin-top: 12px;
+  justify-content: flex-end;
+}
+
+.stat-card {
+  margin-bottom: 12px;
+}
+
+.stat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.stat-row h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+
+.stats {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+
+.progress-wrap {
+  width: 220px;
+}

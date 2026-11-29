@@ -1,0 +1,187 @@
+# Game Translator — Game Localization Workbench
+
+> **English** | [中文](README_zh.md)
+
+An all-in-one **local web app** for the full game-localization pipeline: **extract → machine-translate → review → inject**. Currently supports **RPG Maker MV/MZ**, **Pixel Game Maker MV**, **Unity (Mono backend)** and **TyranoScript**, with an extensible engine-adapter layer for more (KiriKiri / Ren'Py / Unreal / …).
+
+Stack: FastAPI + SQLite backend · Vue 3 + Element Plus frontend · any OpenAI-compatible translation API.
+
+## Quick Start
+
+```powershell
+cd translator
+uv sync                              # Python deps (fastapi / uvicorn / httpx + dev tools)
+cd frontend
+npm install
+npm run build                        # builds into frontend/dist
+cd ..
+uv run python run.py                 # opens http://127.0.0.1:8765
+```
+
+Dev mode (frontend hot reload):
+
+```powershell
+uv run python run.py --reload --no-browser   # backend :8765
+cd frontend && npm run dev                   # frontend :5173 (/api proxied to 8765)
+```
+
+Code-quality tools (dev dependency group, managed by uv):
+
+```powershell
+uv run ruff check backend run.py    # lint
+uv run ruff format backend run.py   # format
+uv run ty check backend             # type check
+```
+
+> Standalone-deployment note: the RPG Maker extraction script is vendored in this repo. Unity text extraction requires [AssetStudioMod](https://github.com/aelurum/AssetStudioMod) CLI — download it and set its path under **Settings → Engine Tools** (or place it in a workspace `tools/04-Unity/` folder).
+
+## Workflow
+
+1. **Settings**: pick a preset or fill in Base URL / API key / model (any OpenAI-compatible endpoint: DeepSeek, GPT, Qwen, SiliconFlow, local Ollama+sakura, …) and hit “Test connection”. Settings are **double-persisted**: SQLite + `config.json` (auto-restored from file after a DB reset or machine migration).
+2. **Projects**: create a project by typing a game directory or using the built-in directory browser (server-side browsing of local disks; recognizable game dirs are tagged). The engine is auto-detected and text is extracted on creation.
+3. **Workbench**:
+   - Filter entries by kind / file / status / keyword
+   - Click a translation cell to edit; blur auto-saves (status → translated)
+   - **Ctrl+Enter** quick flow: untranslated (with text entered) → translated; machine-translated (after editing) → reviewed; translated/reviewed only save text (no backwards/skipped transitions by design)
+   - **Ctrl+↑ / Ctrl+↓**: jump to the previous/next translation cell (auto page-turn at page boundaries; leaving a cell auto-saves) — full keyboard-driven reviewing together with Ctrl+Enter
+   - “Machine-translate all untranslated” automatically skips configured categories (default: script/plugin_command/comment/note — non-player-visible text, saving model quota); explicitly selected entries are never skipped; live progress, cancellable
+   - Status flow drives the review process: `new → mt → done → reviewed`
+4. **Glossary**: global + per-project scopes; **batch import** from JSON (`{"source": "target"}` dicts or term/translation/note arrays) and CSV (term,translation,note; header/BOM tolerated). Terms are unique per scope: conflicting imports trigger a **pre-check + arbitration dialog** (keep old / take new / skip; one-click bulk choices available); unresolved conflicts are skipped, never silently overwritten. The glossary is injected into MT prompts for consistent terminology.
+5. **Inject** (project page): by default produces an **incremental patch directory** (only modified files, ready to distribute); optionally overwrites the game directory in place.
+6. **Export**: CSV (BOM, Excel-friendly) / JSON (with locating info) / **MTool format** (`{"source": "target"}` JSON; hidden for Unity projects — MTool does not support Unity).
+7. **Help manual** (side menu): a beginner-complete guide — localization pipeline overview, quick start, workbench shortcuts, glossary/translation memory, asset extraction, per-engine patch deployment and how to run the translated game, FAQ.
+
+## Architecture
+
+```text
+translator/
+├── pyproject.toml            # uv project config (deps + ruff/ty tool config)
+├── uv.lock                   # dependency lockfile (commit it)
+├── .python-version           # 3.11
+├── run.py                    # entry point (--port/--no-browser/--reload)
+├── backend/
+│   ├── main.py               # FastAPI app, serves frontend/dist
+│   ├── db.py                 # SQLite: projects/entries/glossary/tm/settings
+│   ├── engines/              # engine adapter layer (extension point)
+│   │   ├── base.py           #   EngineAdapter: detect / extract / inject
+│   │   ├── jsonpath.py       #   json_path build/parse (shared by adapters)
+│   │   ├── rpgmaker/         #   MV/MZ: vendored extractor + inject with command-chain rewriting
+│   │   ├── pgmmv/            #   Pixel Game Maker MV: Twofish decrypt + locale text + letterLayout expansion
+│   │   ├── unity/            #   Unity (Mono): AssetStudioMod extraction + three inject strategies
+│   │   └── tyrano/           #   TyranoScript: pure-Python asar IO + line-level .ks extract/inject
+│   ├── media/                # asset extraction core (CG/audio/video, 3 engines; shared by API & CLI)
+│   ├── translate/            # translation-provider layer (OpenAI-compatible)
+│   └── api/                  # REST routes: projects/entries/glossary/translate/media/settings
+├── scripts/
+│   └── media_extract.py      # one-click asset extraction CLI (auto engine detection)
+├── frontend/                 # Vue3 + Element Plus + Vite
+│   └── src/views/            #   Projects / Workbench / Glossary / Settings / Help
+├── data/translator.db        # created at runtime; delete to reset (settings restore from config.json; gitignored)
+└── config.json               # settings persistence (written on save; contains API key; gitignored)
+```
+
+## Core Design
+
+- **Single source of truth for extraction**: the RMMV adapter dynamically loads the vendored `backend/engines/rpgmaker/rmmv_text_extractor.py` via importlib (overridable with `GT_RMMV_EXTRACTOR`; dev workspaces fall back to `tools/01-RPGMaker/scripts/`), so the standalone script and the workbench never diverge.
+- **Translation memory (TM)**: global across projects; exact hits are reused with **zero LLM calls**; human and MT results accumulate automatically.
+- **MT quota protection**: batch MT skips configured kinds by default (Settings → “MT skip kinds”); explicitly selected entries are exempt; TM hits take priority over model calls.
+- **Inject safety**:
+  - Entries applied in descending json_path order → inserting/removing command chains never shifts later indices
+  - Multi-line texts (dialogue/scroll/comment/script) auto expand/contract the 401/405/408/655 command chains when the translation’s line count changes
+  - Output keeps MV/MZ native compact JSON (no spaces, UTF-8 without BOM), loadable by the engine as-is
+  - Patch mode never touches original game files
+- **Re-extract = incremental merge**: after a game update, re-extraction matches by `(file, json_path, kind)` and preserves existing translations.
+- **PGMMV support** (Pixel Game Maker MV — KADOKAWA’s action engine, *not* RPG Maker):
+  - Decrypt: `pgmdec` (Twofish-CBC + Weakfish key recovery; 10 MB-scale project.json in seconds; win/py3.11 wheel auto-installed by uv)
+  - Extract: `text.<locale>` dicts (global textList + scene/object-embedded), kind=`text`, context carries locale & scope
+  - Inject: translations overwrite the source locale key in place (usually ja_JP); **letterLayout charset auto-expanded** (otherwise Chinese glyphs render missing); emits plaintext project.json (engine detects via `enc` header — no re-encryption needed)
+- **Unity (Mono) support**:
+  - Extract: subprocess AssetStudioMod CLI (jsonDump + `--assembly-folder` to rebuild TypeTrees from game DLLs), heuristic field whitelist/blacklist + CJK value filter → TMP `m_text` (kind=`unity_text`) and SO data fields (kind=`unity_field`)
+  - Inject, three strategies (multi-select): **AutoTranslator cache** (BepInEx runtime patch; escaping rules verified against XUnity source) / **equal-length byte patch** (rewrites assets when UTF-8 byte length matches; verified loadable in-game) / **font replacement** (UnityPy swaps Font asset `m_FontData` to a Chinese font, fixing TMP Dynamic tofu). MTool’s developer has stated Unity is unsupported, so no MTool artifacts are produced.
+  - Dependency: AssetStudioMod CLI (path configurable in Settings); IL2CPP games are detected but static extraction is not supported yet (runtime route recommended)
+- **TyranoScript support**:
+  - Extract: line-level parsing of `data/scenario/*.ks` (message lines kind=`tyrano_text`, `#speaker` lines kind=`tyrano_name`; inline `[l]/[p]/[r]` control tags preserved in place; `[iscript]/[html]` code blocks, `scenario/old/` backups and `_preview` drafts excluded); when data lives in `resources/app.asar`, .ks files are read by header-JSON offsets — seconds even for GB-scale archives
+  - Inject: directory layout writes translated .ks for overlay; asar layout **stream-repacks app.asar** (only changed .ks rewritten) or `layout="dir"` full-extract app overlay directory (Electron prefers an `app/` dir over the asar, bypassing asar-integrity concerns)
+  - HTML rendering → no font-coverage issues; detection via `*_tyrano_data.sav` / `tyrano/`+`data/` / readme self-report / tyrano tree in asar header
+- **One-click asset extraction (CG/audio/video)**: `backend/media/` core, same implementation behind two entry points, auto engine detection:
+  - **Workbench**: per-project “Assets” button → pick categories/output dir (Unity projects additionally choose audio/image transcode formats) → background job with live progress + cancel (`/media/extract|status|stop`) → completion notification with per-category summary
+  - **CLI**: `scripts/media_extract.py` for batch/headless use
+  - RMMV: `www/{img,audio,movies}`; encrypted files (`.rpgmvp/.png_` …) decrypted with System.json’s encryptionKey, real extension restored by magic bytes
+  - PGMMV: per-file Twofish decryption of `Resources/{img,audio,movies}` (reuses engines.pgmmv.crypto); plaintext passed through
+  - Unity: AssetStudioMod `-m export` of Texture2D/Sprite/AudioClip/VideoClip (**works for Mono and IL2CPP alike** — assets are backend-agnostic); audio→wav and images→png by default; cancelling kills the subprocess but keeps already-exported files
+
+```powershell
+uv run python scripts\media_extract.py <game_dir>                        # all categories → <game_dir>_media
+uv run python scripts\media_extract.py <game_dir> -o <out> --kinds cg,audio
+```
+
+## API Cheat Sheet
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET / POST | `/api/projects` | list (with progress stats) / create (auto engine detection) |
+| GET / DELETE | `/api/projects/{id}` | detail / delete (cascades entries) |
+| POST | `/api/projects/{id}/extract` | extract into DB (incremental merge, keeps translations) |
+| POST | `/api/projects/{id}/inject` | inject `{mode: "patch"|"game", out_dir?, options?}` (Unity options: formats/font_ttf/font_names/lang; Tyrano: layout) |
+| GET | `/api/projects/{id}/export?format=` | export `json` / `csv` / `mtool` (source→target JSON) |
+| GET | `/api/projects/{id}/entries` | paged filter `kind/file/status/q/page/size` |
+| GET | `/api/projects/{id}/stats` | status/kind/char-count stats |
+| GET | `/api/projects/{id}/filters` | kind/file candidates |
+| PATCH | `/api/entries/{id}` | edit translation/status (human edits auto-enter TM) |
+| POST | `/api/entries/bulk-status` | bulk status change |
+| POST | `/api/projects/{id}/translate` | start batch MT `{ids? / only_untranslated / include_mt / provider?}` |
+| GET / POST | `/api/projects/{id}/translate/status|stop` | poll progress / stop |
+| POST | `/api/projects/{id}/media/extract` | start asset-extraction background job `{kinds, out_dir?, audio_format?, image_format?}` |
+| GET / POST | `/api/projects/{id}/media/status|stop` | poll (stage/done/total/report) / cancel |
+| CRUD | `/api/glossary` | glossary (project_id=0 = global) |
+| POST | `/api/glossary/import/preview` | import pre-check: stats + conflict list (no writes) |
+| POST | `/api/glossary/import` | batch import (multipart: file + project_id + resolutions; unresolved conflicts skipped) |
+| GET | `/api/fs/list?path=` | directory browsing (empty path = drive list; subdirs tagged with detected engine) |
+| GET / PUT | `/api/settings` | settings read/write (synced to `config.json`; includes `skip_kinds`) |
+| POST | `/api/settings/test` | LLM connectivity test |
+
+## Adding a New Engine
+
+1. Create `backend/engines/<name>/` implementing the three `EngineAdapter` methods (see `rpgmaker/mv_mz.py`):
+   - `detect(game_dir)` → engine id or None
+   - `extract(game_dir)` → `(entries, meta)`, entry contract `{kind, file, json_path, context, source}`
+   - `inject(game_dir, entries, out_dir, mode)` → inject result
+2. Register in `ADAPTERS` in `engines/__init__.py`
+
+The frontend needs **zero changes**: the workbench operates generically on kind/file/json_path.
+
+## Adding a Translation Provider
+
+- OpenAI-compatible (`/chat/completions`): just change the Base URL in Settings — no code
+- Non-compatible APIs (DeepL, Baidu, …): add a class in `backend/translate/` implementing `translate_batch(items, glossary) -> {id: translation}` and wire it in `api/translate.py`
+
+## Tests
+
+The test suite is internal tooling and **not distributed with this repository** (see `tests/` in `.gitignore`). For reference, it covers:
+
+- **12-step E2E** (spins up an isolated backend instance + mock LLM; no real API key needed): settings connectivity → project creation/engine detection → extract → filter → human translation → glossary → batch MT (concurrent) → stats/CSV → inject → per-item content verification (command-chain expansion, index shifts, compact format) → patch read-back → TM hits
+- **Per-engine integration**: PGMMV decrypt/inject/letterLayout; Unity AutoTranslator cache format / equal-length patch / font replacement full chain; Tyrano asar IO / repack; asset extraction across three engines (real-game smoke tests auto-skip when the games are absent)
+- **API**: directory browsing, MTool export, glossary batch import with conflict arbitration, settings persistence, media-extraction background jobs
+
+## Dependency Management (uv)
+
+```powershell
+uv sync --all-groups                     # install/update all deps (incl. dev group)
+uv add <pkg>                             # add a dependency (don’t hand-edit pyproject deps)
+uv add --group dev <pkg>                 # add a dev tool
+uv run <cmd>                             # run any command inside .venv, no activation needed
+```
+
+## Known Limits
+
+- Tyrano: v1 does not extract text inside macro arguments (e.g. tags carrying a text param); `[iscript]/[html]` code blocks, `scenario/old/` backups, `_preview` drafts and pure-punctuation noise lines are excluded; asar repack is a streaming sequential copy (~tens of seconds for a 1 GB archive); if a release enables asar integrity checks and the repacked asar fails to boot, use the “extracted overlay directory” layout instead (an `app/` dir takes priority over the asar)
+- Extraction scope/limits for RMMV: see the extractor’s docstring (route-embedded scripts, 357-deep nested params, etc.)
+- PGMMV: text baked into images is out of scope (edit `Resources/img` separately); verify font-atlas rendering on device after letterLayout expansion; the `pgmdec` wheel targets win_amd64/py3.11 — other platforms follow the hints in `backend/engines/pgmmv/crypto.py`
+- Unity: IL2CPP static extraction not supported yet (roadmap: Il2CppDumper + dummy dlls); large games need a full AssetStudioMod load (2.7 GB ≈ 2–4 min, extract request blocks); equal-length patch only covers byte-equal translations — others go through the AutoTranslator runtime route or manual UABEA editing; **AutoTranslator requires an all-ASCII game path** (with CJK paths every Mono HarmonyX hook fails, BepInEx#318); MTool does not support Unity, related artifacts removed
+- Asset extraction: first Unity export of a large game takes minutes and disk space (DAINSLAVE-class videos ≈ 2.7 GB; cached CG extraction < 5 s in practice); jobs run in background threads and are cancellable; Sprite and Texture2D overlap in atlases (filtering can be added later); job state lives in memory — a backend restart loses in-flight jobs (produced files remain)
+- If a batch MT response count mismatches the input, the whole batch is marked failed (reduce batch_size or retry in UI)
+- Single-user local tool: no auth, listens on 127.0.0.1 only
+
+## License
+
+MIT — see [LICENSE](LICENSE).

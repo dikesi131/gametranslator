@@ -1,0 +1,55 @@
+"""全局设置：LLM 接口配置、语向、批量参数、自定义提示词；含连通性测试。"""
+
+import time
+
+from fastapi import APIRouter
+from pydantic import BaseModel
+
+from .. import db
+from ..translate.openai_compat import DEFAULT_SYSTEM_PROMPT, OpenAICompatTranslator
+
+router = APIRouter(prefix="/api/settings", tags=["settings"])
+
+
+class SettingsBody(BaseModel):
+    settings: dict
+
+
+@router.get("")
+def get_settings():
+    cfg = db.get_settings()
+    cfg["default_system_prompt"] = DEFAULT_SYSTEM_PROMPT
+    cfg["config_path"] = str(db.CONFIG_PATH)
+    return cfg
+
+
+@router.put("")
+def put_settings(body: SettingsBody):
+    db.save_settings(body.settings)
+    return db.get_settings()
+
+
+@router.post("/test")
+def test_settings(body: SettingsBody | None = None):
+    """用一句样例文本实测 LLM 连通性；body 可携带未保存的表单值"""
+    cfg = db.get_settings()
+    if body and body.settings:
+        cfg.update({k: v for k, v in body.settings.items() if v is not None})
+    if not (cfg.get("llm_base_url") and cfg.get("llm_model")):
+        return {"ok": False, "error": "未配置 llm_base_url / llm_model"}
+    t0 = time.time()
+    try:
+        tr = OpenAICompatTranslator(
+            base_url=cfg["llm_base_url"],
+            api_key=cfg.get("llm_api_key", ""),
+            model=cfg["llm_model"],
+            temperature=float(cfg.get("llm_temperature") or 0.3),
+            system_prompt=cfg.get("system_prompt") or None,
+            src_lang=cfg.get("src_lang", "日语"),
+            tgt_lang=cfg.get("tgt_lang", "简体中文"),
+            timeout=60,
+        )
+        result = tr.translate_batch([(1, "こんにちは、世界！")])
+        return {"ok": True, "latency_ms": int((time.time() - t0) * 1000), "sample": result.get(1)}
+    except Exception as exc:
+        return {"ok": False, "latency_ms": int((time.time() - t0) * 1000), "error": str(exc)[:500]}

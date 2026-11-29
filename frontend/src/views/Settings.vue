@@ -1,0 +1,191 @@
+<template>
+  <div>
+    <div class="page-head">
+      <h2>设置</h2>
+      <div>
+        <el-button :loading="testing" @click="test">测试连接</el-button>
+        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+      </div>
+    </div>
+
+    <el-card shadow="never" style="max-width: 860px">
+      <template #header>翻译模型（OpenAI 兼容接口）</template>
+      <el-form label-width="130px">
+        <el-form-item label="快捷预设">
+          <el-space wrap>
+            <el-button v-for="p in presets" :key="p.name" size="small"
+                       @click="applyPreset(p)">{{ p.name }}</el-button>
+          </el-space>
+        </el-form-item>
+        <el-form-item label="Base URL">
+          <el-input v-model="form.llm_base_url" placeholder="如 https://api.deepseek.com/v1" />
+        </el-form-item>
+        <el-form-item label="API Key">
+          <el-input v-model="form.llm_api_key" type="password" show-password
+                    placeholder="本地 Ollama 可留空" />
+        </el-form-item>
+        <el-form-item label="模型名">
+          <el-input v-model="form.llm_model" placeholder="如 deepseek-chat / sakura:14b / gpt-4o-mini" />
+        </el-form-item>
+        <el-form-item label="Temperature">
+          <el-input-number v-model="form.llm_temperature" :min="0" :max="2" :step="0.1" />
+        </el-form-item>
+      </el-form>
+    </el-card>
+
+    <el-card shadow="never" style="max-width: 860px; margin-top: 12px">
+      <template #header>翻译参数</template>
+      <el-form label-width="130px">
+        <el-form-item label="源语言 / 目标语言">
+          <el-select v-model="form.src_lang" filterable allow-create default-first-option style="width: 150px">
+            <el-option v-for="l in LANGS" :key="l" :label="l" :value="l" />
+          </el-select>
+          <span style="margin: 0 8px">→</span>
+          <el-select v-model="form.tgt_lang" filterable allow-create default-first-option style="width: 150px">
+            <el-option v-for="l in LANGS" :key="l" :label="l" :value="l" />
+          </el-select>
+          <span class="muted small" style="margin-left: 8px">可直接输入其他语言</span>
+        </el-form-item>
+        <el-form-item label="每批条数">
+          <el-input-number v-model="form.batch_size" :min="1" :max="50" />
+          <span class="muted small" style="margin-left: 8px">一次请求翻译的文本条数，过大易超长/丢条</span>
+        </el-form-item>
+        <el-form-item label="并发数">
+          <el-input-number v-model="form.concurrency" :min="1" :max="16" />
+          <span class="muted small" style="margin-left: 8px">注意 API 限流，本地模型建议 1~2</span>
+        </el-form-item>
+        <el-form-item label="机翻跳过分类">
+          <el-select v-model="form.skip_kinds" multiple clearable collapse-tags collapse-tags-tooltip
+                     :max-collapse-tags="3" placeholder="批量机翻时跳过的分类" style="width: 100%">
+            <el-option v-for="(label, k) in KIND_LABELS" :key="k" :label="label" :value="k" />
+          </el-select>
+          <div class="muted small">
+            「机翻全部未翻译」时跳过这些分类，不消耗模型额度（默认跳过脚本/插件指令/注释/note 等非玩家可见文本）；
+            在工作台勾选条目后「机翻选中」不受此限制
+          </div>
+        </el-form-item>
+        <el-form-item label="自定义提示词">
+          <el-input v-model="form.system_prompt" type="textarea" :rows="8"
+                    :placeholder="defaultPrompt" />
+          <div class="muted small">留空则使用上面的内置默认提示词；可用 {src} {tgt} 占位符</div>
+        </el-form-item>
+      </el-form>
+    </el-card>
+
+    <el-card shadow="never" style="max-width: 860px; margin-top: 12px">
+      <template #header>引擎工具</template>
+      <el-form label-width="130px">
+        <el-form-item label="AssetStudioMod">
+          <el-input v-model="form.assetstudio_cli_path"
+                    placeholder="留空自动发现：tools/04-Unity/AssetStudioMod_*/CLI/AssetStudioModCLI.exe" />
+          <div class="muted small">Unity 游戏文本提取依赖 AssetStudioMod CLI（下载地址见 tools/04-Unity/README.md）</div>
+        </el-form-item>
+      </el-form>
+    </el-card>
+  </div>
+</template>
+
+<script setup>
+import { onMounted, ref } from 'vue'
+import { ElMessage, ElNotification } from 'element-plus'
+import { api } from '../api'
+
+const form = ref({
+  llm_base_url: '', llm_api_key: '', llm_model: '', llm_temperature: 0.3,
+  src_lang: '日语', tgt_lang: '简体中文', batch_size: 10, concurrency: 3,
+  skip_kinds: ['script', 'plugin_command', 'comment', 'note'],
+  assetstudio_cli_path: '',
+  system_prompt: '',
+})
+const defaultPrompt = ref('')
+const saving = ref(false)
+const testing = ref(false)
+
+// 内置语言选项（下拉支持手动输入其他语言）
+const LANGS = ['英语', '简体中文', '繁体中文', '日语', '韩语']
+
+// 全部文本分类（与后端提取 kind 一致），供「机翻跳过分类」选择
+const KIND_LABELS = {
+  dialogue: 'dialogue · 对话文本',
+  choice: 'choice · 选项',
+  choice_label: 'choice_label · 选项分支标签',
+  scroll_text: 'scroll_text · 滚动文本',
+  comment: 'comment · 事件注释',
+  script: 'script · 脚本代码',
+  plugin_command: 'plugin_command · 插件指令',
+  actor_name: 'actor_name · 事件改演员名',
+  actor_nickname: 'actor_nickname · 事件改昵称',
+  actor_profile: 'actor_profile · 事件改简介',
+  name: 'name · 数据库名称',
+  nickname: 'nickname · 昵称',
+  description: 'description · 说明',
+  profile: 'profile · 简介',
+  note: 'note · 备注标签',
+  message: 'message · 战斗消息',
+  troop_name: 'troop_name · 敌群名',
+  map_name: 'map_name · 地图名',
+  game_title: 'game_title · 游戏标题',
+  vehicle_name: 'vehicle_name · 载具名',
+  currency_unit: 'currency_unit · 货币单位',
+  type_name: 'type_name · 属性/装备类型名',
+  term: 'term · 系统术语',
+  editor_name: 'editor_name · 编辑器标签',
+  text: 'text · PGMMV 游戏文本',
+  unity_text: 'unity_text · Unity UI/TMP 文本',
+  unity_field: 'unity_field · Unity 数据字段',
+  tyrano_text: 'tyrano_text · Tyrano 对白行',
+  tyrano_name: 'tyrano_name · Tyrano 说话人名',
+}
+
+const presets = [
+  { name: 'DeepSeek', base: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+  { name: 'OpenAI', base: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+  { name: 'Ollama (本地 sakura)', base: 'http://localhost:11434/v1', model: 'sakura:14b' },
+  { name: '硅基流动', base: 'https://api.siliconflow.cn/v1', model: '' },
+  { name: '阿里百炼', base: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
+]
+
+function applyPreset(p) {
+  form.value.llm_base_url = p.base
+  if (p.model) form.value.llm_model = p.model
+}
+
+function settingsPayload() {
+  // skip_kinds 前端为数组，后端存逗号分隔字符串
+  return { ...form.value, skip_kinds: (form.value.skip_kinds || []).join(',') }
+}
+
+async function save() {
+  saving.value = true
+  try {
+    await api.put('/api/settings', { settings: settingsPayload() })
+    ElMessage.success('已保存')
+  } finally {
+    saving.value = false
+  }
+}
+
+async function test() {
+  testing.value = true
+  try {
+    const r = await api.post('/api/settings/test', { settings: settingsPayload() })
+    if (r.ok) {
+      ElNotification({ title: '连接成功', message: `耗时 ${r.latency_ms}ms，样例译文：${r.sample}`, type: 'success' })
+    } else {
+      ElNotification({ title: '连接失败', message: r.error, type: 'error', duration: 0 })
+    }
+  } finally {
+    testing.value = false
+  }
+}
+
+onMounted(async () => {
+  const cfg = await api.get('/api/settings')
+  defaultPrompt.value = cfg.default_system_prompt || ''
+  for (const k of Object.keys(form.value)) {
+    if (k === 'skip_kinds') continue
+    if (cfg[k] !== undefined && cfg[k] !== '') form.value[k] = k === 'llm_temperature' || k === 'batch_size' || k === 'concurrency' ? Number(cfg[k]) : cfg[k]
+  }
+  form.value.skip_kinds = (cfg.skip_kinds || '').split(',').map((s) => s.trim()).filter(Boolean)
+})
+</script>

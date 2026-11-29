@@ -1,0 +1,190 @@
+# Game Translator — 游戏汉化工作台
+
+> **[English](README.md)** | 中文
+
+「提取 → 机翻 → 校对 → 回填」一体化的本地 Web 应用。当前支持 **RPG Maker MV/MZ**、**Pixel Game Maker MV**、**Unity（Mono 后端）** 与 **TyranoScript**，引擎适配层可扩展至其他引擎（吉里吉里/Ren'Py/Unreal…）。
+
+技术栈：FastAPI + SQLite 后端 · Vue 3 + Element Plus 前端 · OpenAI 兼容翻译接口。
+
+## 快速开始
+
+```powershell
+cd translator
+uv sync                              # Python 依赖（fastapi / uvicorn / httpx + dev 工具）
+cd frontend
+npm install
+npm run build                        # 构建产物输出到 frontend/dist
+cd ..
+uv run python run.py                 # 自动打开 http://127.0.0.1:8765
+```
+
+开发模式（前端热更新）：
+
+```powershell
+uv run python run.py --reload --no-browser   # 后端 :8765
+cd frontend && npm run dev                   # 前端 :5173（/api 自动代理到 8765）
+```
+
+代码质量工具（dev 依赖组，uv 管理）：
+
+```powershell
+uv run ruff check backend run.py    # lint
+uv run ruff format backend run.py   # 格式化
+uv run ty check backend             # 类型检查
+```
+
+> 独立部署提示：RMMV 提取脚本已内置于仓库；Unity 提取需自行下载 [AssetStudioMod](https://github.com/aelurum/AssetStudioMod) CLI 并在「设置 → 引擎工具」填写路径（或放入工作区 `tools/04-Unity/`）。
+
+## 使用流程
+
+1. **设置**页：选预设或填 Base URL / API Key / 模型名（任何 OpenAI 兼容接口：DeepSeek、GPT、通义、硅基流动、本地 Ollama+sakura 等），点「测试连接」确认。设置**双层持久化**：数据库 + `config.json`（重置数据库或迁移机器后，启动时自动从文件恢复，无需重新配置）
+2. **项目**页新建项目：填游戏目录，或点「浏览」打开目录选择器选取（服务端浏览本机目录，可识别的 MV/MZ 游戏目录带标记）；自动识别引擎，创建后自动提取入库
+3. **工作台**：
+   - 按 kind / 文件 / 状态 / 关键词筛选条目
+   - 译文格点击即改、失焦自动保存（状态自动 → 已翻）
+   - **Ctrl+Enter 快捷流转**：未翻（已输入译文）→ 已翻；机翻（修改确认后）→ 已校对；已翻/已校对状态仅保存文本、不再流转（业务上不允许回退或跳级）
+   - **Ctrl+↑ / Ctrl+↓**：焦点跳到上一条/下一条译文格（页边界自动翻页，跳走时当前条自动保存），配合 Ctrl+Enter 可全程不离键盘完成校对
+   - 「机翻全部未翻译」自动跳过设置中配置的分类（默认 script/plugin_command/comment/note 等非玩家可见文本，不浪费模型额度）；勾选条目后「机翻选中」不受跳过限制；进度实时显示、可停止
+   - 状态流转管理校对流程：`未翻 new → 机翻 mt → 已翻 done → 已校对 reviewed`
+4. **术语表**：全局 + 项目两级；支持**批量导入** JSON（`{"原文": "译文"}` 字典或 term/translation/note 数组）与 CSV（术语,译名,备注，可带表头/BOM）。同一作用域内术语唯一：导入译文与现有不同（或文件内同术语多译法）时判定为**冲突**——系统预检后弹出裁决窗口，由用户选择保留哪个译文（支持一键全保留现有/全用导入），未裁决的冲突跳过不写入。批量机翻时自动注入提示词，保证译名统一
+5. **回填**（项目页）：默认生成**增量补丁目录**（只写发生修改的 data/*.json，可直接打包分发）；也可选择直接覆盖游戏目录
+6. **导出**：CSV（带 BOM，Excel 直开）/ JSON（含定位信息）/ **MTool 格式**（`{"原文": "译文"}` JSON；仅非 Unity 项目显示——MTool 不支持 Unity）
+7. **帮助手册**（左侧菜单）：面向新手的完整指南——汉化流程总览、快速上手、工作台快捷键、术语表/翻译记忆、资源提取、各引擎回填产物的部署与运行汉化版游戏的方法、常见问题
+
+## 架构
+
+```text
+translator/
+├── pyproject.toml            # uv 项目配置（依赖 + ruff/ty 工具配置）
+├── uv.lock                   # 依赖锁文件（应入库）
+├── .python-version           # 3.11
+├── run.py                    # 启动入口（--port/--no-browser/--reload）
+├── backend/
+│   ├── main.py               # FastAPI 应用，托管 frontend/dist
+│   ├── db.py                 # SQLite：projects/entries/glossary/tm/settings
+│   ├── engines/              # 引擎适配层（扩展点）
+│   │   ├── base.py           #   EngineAdapter: detect / extract / inject
+│   │   ├── jsonpath.py       #   json_path 构造/解析（各适配器共用）
+│   │   ├── rpgmaker/mv_mz.py #   MV/MZ：动态加载 tools 脚本提取 + 回填实现
+│   │   ├── pgmmv/            #   Pixel Game Maker MV：Twofish 解密 + locale 文本 + letterLayout 扩充
+│   │   └── unity/            #   Unity(Mono)：AssetStudioMod 提取 + 四种回填策略
+│   │   └── tyrano/           #   TyranoScript：纯 Python asar 读写 + .ks 行级提取/回填
+│   ├── media/                  # 资源提取核心（CG/音频/视频，三引擎分发，CLI 与工作台 API 共用）
+│   ├── translate/            # 翻译提供商适配层（OpenAI 兼容）
+│   └── api/                  # REST 路由：projects/entries/glossary/translate/media/settings
+├── scripts/
+│   └── media_extract.py        # 资源一键提取 CLI（自动识别引擎）
+├── frontend/                 # Vue3 + Element Plus + Vite
+│   └── src/views/            #   Projects / Workbench / Glossary / Settings / Help（帮助手册）
+├── data/translator.db        # 运行时生成，删除即重置（设置可从 config.json 自动恢复；已 gitignore）
+└── config.json               # 设置持久化文件（保存时同步写入；含 API key，已 gitignore）
+```
+
+## 核心设计
+
+- **提取单一事实来源**：RMMV 适配器用 importlib 动态加载仓库内置的 `backend/engines/rpgmaker/rmmv_text_extractor.py`（环境变量 `GT_RMMV_EXTRACTOR` 可覆盖；开发工作区回退 `tools/01-RPGMaker/scripts/` 同名脚本），独立脚本与工作台行为永远一致
+- **翻译记忆（TM）**：全局跨项目，精确命中直接复用（0 次 LLM 调用）；人工与机翻结果自动沉淀
+- **机翻额度保护**：批量机翻默认跳过 `script`/`plugin_command`/`comment`/`note` 等分类（设置页「机翻跳过分类」可增删）；显式勾选条目翻译时不受限制；TM 命中优先于模型调用
+- **回填安全**：
+  - 条目按 json_path 降序应用 → 指令链增删不会造成后续定位索引位移
+  - 多行文本（对话/滚动/注释/脚本）译文行数变化时，自动扩展/收缩 401/405/408/655 指令链
+  - 输出保持 MV/MZ 原生紧凑 JSON（无空格、UTF-8 无 BOM），引擎可直接加载
+  - 补丁模式绝不触碰游戏原文件
+- **重新提取 = 增量合并**：游戏更新版本后再次提取，按 `(file, json_path, kind)` 匹配保留已有译文
+- **PGMMV 支持**（Pixel Game Maker MV，角川动作引擎，注意不是 RPG Maker）：
+  - 解密：`pgmdec`（Twofish-CBC + Weakfish key 解密，10MB 级 project.json 秒解；win/py3.11 由 uv 依赖自动安装）
+  - 提取：`text.<locale>` 字典（textList 全局文本 + 场景/对象内嵌），kind=`text`，context 带 locale 与作用域名
+  - 回填：译文原位覆盖源 locale 键（通常 ja_JP）；**自动扩充 letterLayout 字体字符集**（否则中文字形渲染缺失）；输出明文 project.json（引擎按 `enc` 文件头判断，无需重加密）
+- **Unity（Mono）支持**：
+  - 提取：子进程调用 AssetStudioMod CLI（jsonDump + `--assembly-folder` 从游戏 DLL 还原 TypeTree），按「字段名白/黑名单 + CJK 值」启发式抽取 TMP `m_text`（kind=`unity_text`）与 SO 数据字段（kind=`unity_field`）
+  - 回填三策略（可多选）：**AutoTranslator 缓存**（BepInEx 运行时翻译补丁，转义规则与 XUnity 源码一致）/ **等长字节补丁**（译文与原文 UTF-8 等字节时直接改资产，实测游戏可正常加载）/ **字体替换**（UnityPy 换 Font 资产 m_FontData 为中文字体，解决 TMP Dynamic 字体豆腐块）。MTool 开发者已明确不支持 Unity，故不提供 MTool 产物
+  - 依赖：AssetStudioMod CLI（`tools/04-Unity/` 已装，路径可在设置页配置）；IL2CPP 游戏可识别但暂不支持静态提取（提示走运行时路线）
+- **TyranoScript 支持**：
+  - 提取：`data/scenario/*.ks` 逐行解析（对白行 kind=`tyrano_text`、`#说话人` kind=`tyrano_name`；行内 `[l]/[p]/[r]` 控制标签原位保留；自动排除 `scenario/old/` 备份与 `_preview` 预览稿）；数据在 `resources/app.asar` 内时按头 JSON 偏移只读 .ks，秒级完成
+  - 回填：散目录布局输出译后 .ks 覆盖；asar 布局默认**流式重打包 app.asar**（仅重写被改 .ks），或 `layout="dir"` 全解包 app 覆盖目录（Electron 优先加载 app 目录，绕开 asar 完整性校验）
+  - HTML 渲染无字体缺字问题；识别特征：`*_tyrano_data.sav` / `tyrano/`+`data/` / readme 自报 / asar 头含 tyrano 树
+- **资源一键提取（CG/音频/视频）**：`backend/media/` 核心库，两种入口共用同一实现，自动识别引擎：
+  - **工作台**：项目行「资源」按钮 → 勾选类别/输出目录（Unity 项目另可选音频/图片转码格式）→ 后台任务 + 实时进度条 + 可取消（`/media/extract|status|stop`）→ 完成通知带分类汇总
+  - **CLI**：`scripts/media_extract.py`，适合批处理/无 UI 场景
+  - RMMV：`www/{img,audio,movies}`，加密文件（`.rpgmvp/.png_` 等）用 System.json 的 encryptionKey 解密，按 magic 还原真实扩展名
+  - PGMMV：`Resources/{img,audio,movies}` 逐文件 Twofish 解密（复用 engines.pgmmv.crypto），明文透传
+  - Unity：AssetStudioMod `-m export` 导出 Texture2D/Sprite/AudioClip/VideoClip（**Mono 与 IL2CPP 均可**，资源与脚本后端无关）；音频默认转 wav、图片默认转 png；取消时中止子进程并保留已导出文件
+
+```powershell
+uv run python scripts\media_extract.py <游戏目录>                        # 默认全类别，输出 <游戏目录>_media
+uv run python scripts\media_extract.py <游戏目录> -o <输出> --kinds cg,audio
+```
+
+## API 速查
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET / POST | `/api/projects` | 列表（含进度统计）/ 创建（自动识别引擎） |
+| GET / DELETE | `/api/projects/{id}` | 详情 / 删除（级联删条目） |
+| POST | `/api/projects/{id}/extract` | 提取入库（增量合并，保留译文） |
+| POST | `/api/projects/{id}/inject` | 回填 `{mode: "patch" 或 "game", out_dir?, options?}`（Unity options: formats/font_ttf/font_names/lang） |
+| GET | `/api/projects/{id}/export?format=` | 导出：`json` / `csv` / `mtool`（原文→译文 JSON） |
+| GET | `/api/projects/{id}/entries` | 分页筛选 `kind/file/status/q/page/size` |
+| GET | `/api/projects/{id}/stats` | 状态/种类/字符数统计 |
+| GET | `/api/projects/{id}/filters` | kind/file 候选值 |
+| PATCH | `/api/entries/{id}` | 改译文/状态（人工译文自动入 TM） |
+| POST | `/api/entries/bulk-status` | 批量标记状态 |
+| POST | `/api/projects/{id}/translate` | 启动批量机翻 `{ids? / only_untranslated / include_mt / provider?}` |
+| GET / POST | `/api/projects/{id}/translate/status|stop` | 进度轮询 / 停止 |
+| POST | `/api/projects/{id}/media/extract` | 启动资源提取后台任务 `{kinds, out_dir?, audio_format?, image_format?}` |
+| GET / POST | `/api/projects/{id}/media/status|stop` | 进度轮询（stage/done/total/report）/ 取消 |
+| CRUD | `/api/glossary` | 术语表（project_id=0 为全局） |
+| POST | `/api/glossary/import/preview` | 导入预检：返回统计与冲突清单（不写库） |
+| POST | `/api/glossary/import` | 批量导入（multipart：file + project_id + resolutions 裁决；未裁决冲突跳过） |
+| GET | `/api/fs/list?path=` | 目录浏览（path 空 = 盘符列表；子目录带游戏识别标记） |
+| GET / PUT | `/api/settings` | 设置读写（保存时同步 `config.json`；含 `skip_kinds` 机翻跳过分类） |
+| POST | `/api/settings/test` | LLM 连通性测试 |
+
+## 扩展新引擎
+
+1. 新建 `backend/engines/<name>/`，实现 `EngineAdapter` 三个方法（参照 `rpgmaker/mv_mz.py`）：
+   - `detect(game_dir)` → 引擎 id 或 None
+   - `extract(game_dir)` → `(entries, meta)`，条目契约 `{kind, file, json_path, context, source}`
+   - `inject(game_dir, entries, out_dir, mode)` → 回填结果
+2. 在 `engines/__init__.py` 的 `ADAPTERS` 注册
+
+前端**零改动**：工作台按 kind/file/json_path 通用操作，与引擎无关。
+
+## 新增翻译提供商
+
+- OpenAI 兼容（`/chat/completions`）：设置页改 Base URL 即可，无需代码
+- 非兼容接口（DeepL/百度云等）：在 `backend/translate/` 新建类实现 `translate_batch(items, glossary) -> {id: 译文}`，在 `api/translate.py` 接入
+
+## 测试
+
+测试套件为内部开发所用，**不随本仓库分发**（见 `.gitignore` 的 `tests/`）。其覆盖范围：
+
+- **E2E 12 步**（自动拉起隔离后端实例 + 模拟 LLM，无需真实 API key）：设置连通 → 建项目/引擎识别 → 提取 → 筛选 → 人工翻译 → 术语表 → 批量机翻（并发）→ 统计/CSV → 回填 → 内容逐项验证（指令链扩展、索引位移、紧凑格式）→ 补丁回读 → 翻译记忆命中
+- **引擎集成**：PGMMV 解密/回填/letterLayout 扩充；Unity AutoTranslator 缓存格式/等长补丁/字体替换全链路；Tyrano asar 读写/重打包；资源提取三引擎（含真实游戏条件冒烟，缺失自动跳过）
+- **API**：目录浏览、MTool 导出、术语批量导入冲突裁决、设置持久化、资源提取后台任务
+
+## 依赖管理（uv）
+
+```powershell
+uv sync --all-groups                     # 安装/更新全部依赖（含 dev 组）
+uv add <pkg>                             # 新增依赖（勿手改 pyproject 的依赖段）
+uv add --group dev <pkg>                 # 新增开发工具
+uv run <cmd>                             # 在 .venv 中运行任意命令，无需手动激活
+```
+
+（ruff / ty 的用法见开头「代码质量工具」）
+
+## 已知边界
+
+- Tyrano：v1 不提取宏参数内文本（如带 text 参数的标签）；`[iscript]/[html]` 代码块、`scenario/old/` 备份、`_preview` 稿、纯标点噪声行自动排除；asar 重打包为流式顺序拷贝（1GB 包约数十秒）；个别发行版若启用 asar 完整性校验导致重打包版启动失败，改用回填对话框的「解包覆盖目录」布局（app 目录优先于 asar 加载）
+
+- 提取范围与局限见 `tools/01-RPGMaker/scripts/README.md`（移动路线内嵌脚本、357 嵌套参数等）
+- PGMMV：图片内嵌文字不在文本回填范围（需另行修图替换 Resources/img）；letterLayout 扩充后建议实机验证字体图集渲染；`pgmdec` 依赖为 win_amd64/py3.11 平台 wheel，其他平台需按 `backend/engines/pgmmv/crypto.py` 提示自行安装
+- Unity：IL2CPP 暂不支持静态提取（二期：Il2CppDumper + dummy dll）；大型游戏提取需 AssetStudioMod 全量加载（2.7GB ≈ 2~4 分钟，提取请求会阻塞等待）；等长静态补丁只覆盖字节等长的译文，不等长文本走 AutoTranslator 运行时方案或 UABEA 手工；**AutoTranslator 要求游戏路径全 ASCII**（含中文/日文路径时 Mono 的 HarmonyX 钩子全部失败，BepInEx#318）；MTool 不支持 Unity，已移除相关产物
+- 资源提取：Unity 大型游戏首次导出耗时数分钟且占磁盘（DAINSLAVE 视频 2.7GB 级；有缓存后 CG 提取实测 <5s），任务在后台线程执行、可随时取消；Sprite 与 Texture2D 有图集重复，只要立绘/背景时可后续加过滤；任务状态存内存，重启后端后进行中任务丢失（产物文件保留）
+- 机翻返回数量与输入不符时整批记为失败（可调小 batch_size 或在界面重试）
+- 单用户本地工具：无鉴权，仅监听 127.0.0.1
+
+## 许可证
+
+MIT — 见 [LICENSE](LICENSE)。
