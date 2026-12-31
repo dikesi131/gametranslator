@@ -3,6 +3,8 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from backend.i18n import t
+
 from .. import db
 from ..engines.rpgmaker import hendrix, names
 
@@ -18,9 +20,9 @@ class NamesApplyReq(BaseModel):
 def _layout(pid):
     project = db.query_one("SELECT * FROM projects WHERE id=?", (pid,))
     if not project:
-        raise HTTPException(404, "项目不存在")
+        raise HTTPException(404, t("项目不存在"))
     if not str(project.get("engine", "")).startswith("rpgmaker-"):
-        raise HTTPException(400, "说话人名字扫描仅支持 RPG Maker MV/MZ 项目")
+        raise HTTPException(400, t("说话人名字扫描仅支持 RPG Maker MV/MZ 项目"))
     try:
         return hendrix.detect_layout(project["game_dir"])
     except ValueError as exc:
@@ -44,7 +46,7 @@ def get_names(pid: int):
 def apply_names(pid: int, req: NamesApplyReq):
     layout = _layout(pid)
     if req.lang_column not in hendrix.TRANSLATION_COLUMNS:
-        raise HTTPException(400, f"不支持的译文列: {req.lang_column}")
+        raise HTTPException(400, t("不支持的译文列: {lang_column}", lang_column=req.lang_column))
     try:
         return names.apply_names(
             layout, req.names, lang_column=req.lang_column, dry_run=req.dry_run

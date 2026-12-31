@@ -19,6 +19,8 @@ import json
 import re
 from pathlib import Path
 
+from backend.i18n import t
+
 from ..base import EngineAdapter
 from ..jsonpath import parse_path, pi, pk, resolve
 from . import crypto
@@ -47,12 +49,12 @@ class PgmmvAdapter(EngineAdapter):
         root = Path(game_dir)
         proj = root / PROJECT_REL
         if not proj.is_file():
-            raise RuntimeError(f"未找到 project.json: {proj}")
+            raise RuntimeError(t("未找到 project.json: {proj}", proj=proj))
         info = root / INFO_REL
 
         def key_loader():
             if not info.is_file():
-                raise RuntimeError("资源已加密但缺少 info.json，无法取得解密密钥")
+                raise RuntimeError(t("资源已加密但缺少 info.json，无法取得解密密钥"))
             return crypto.load_resource_key(info)
 
         raw = crypto.decrypt_file(proj, key_loader)

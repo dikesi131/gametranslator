@@ -6,6 +6,8 @@
 
 import re
 
+from backend.i18n import t
+
 IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 TOKEN_RE = re.compile(r'\["((?:[^"\\]|\\.)*)"\]|\[(\d+)\]|\.([A-Za-z_][A-Za-z0-9_]*)')
 
@@ -23,13 +25,13 @@ def pi(index):
 def parse_path(path):
     """解析 json_path → [(kind, value), ...]，kind ∈ {"key", "idx"}"""
     if not path.startswith("$"):
-        raise ValueError(f"非法 json_path: {path}")
+        raise ValueError(t("非法 json_path: {path}", path=path))
     tokens = []
     i = 1
     while i < len(path):
         m = TOKEN_RE.match(path, i)
         if not m:
-            raise ValueError(f"无法解析 json_path: {path} @ 偏移 {i}")
+            raise ValueError(t("无法解析 json_path: {path} @ 偏移 {i}", path=path, i=i))
         if m.group(1) is not None:
             tokens.append(("key", m.group(1).replace('\\"', '"')))
         elif m.group(2) is not None:
@@ -38,7 +40,7 @@ def parse_path(path):
             tokens.append(("key", m.group(3)))
         i = m.end()
     if not tokens:
-        raise ValueError(f"json_path 只有根: {path}")
+        raise ValueError(t("json_path 只有根: {path}", path=path))
     return tokens
 
 

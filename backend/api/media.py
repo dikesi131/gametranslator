@@ -9,6 +9,8 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from backend.i18n import t
+
 from .. import db, jobs
 from ..media import ALL_KINDS, extract_media
 
@@ -26,14 +28,14 @@ class MediaExtractReq(BaseModel):
 def start_media_extract(pid: int, req: MediaExtractReq):
     p = db.query_one("SELECT * FROM projects WHERE id=?", (pid,))
     if not p:
-        raise HTTPException(404, "项目不存在")
+        raise HTTPException(404, t("项目不存在"))
     kinds = [k for k in ALL_KINDS if k in set(req.kinds)]
     if not kinds:
-        raise HTTPException(400, f"非法 kinds: {req.kinds}（可选 {','.join(ALL_KINDS)}）")
+        raise HTTPException(400, t("非法 kinds: {kinds}（可选 {ALL_KINDS}）", kinds=req.kinds, ALL_KINDS=','.join(ALL_KINDS)))
     active = jobs.find_active(pid)
     if active is not None:
         raise HTTPException(
-            409, f"该项目已有任务正在运行：{active.get('title') or active.get('kind')}"
+            409, t("该项目已有任务正在运行：{kind}", kind=active.get('title') or active.get('kind'))
         )
 
     game_dir = Path(p["game_dir"])
@@ -43,12 +45,12 @@ def start_media_extract(pid: int, req: MediaExtractReq):
         job = jobs.start_job(
             pid,
             "media",
-            "资源提取",
+            t("资源提取"),
             _run_job,
             fields={
                 "kinds": kinds,
                 "out_dir": str(out),
-                "stage": "准备中",
+                "stage": t("准备中"),
                 "done": 0,
                 "total": 0,
                 "report": None,
@@ -57,7 +59,7 @@ def start_media_extract(pid: int, req: MediaExtractReq):
         )
     except jobs.ProjectBusyError as exc:
         raise HTTPException(
-            409, f"该项目已有任务正在运行：{exc.job.get('title') or exc.job.get('kind')}"
+            409, t("该项目已有任务正在运行：{kind}", kind=exc.job.get('title') or exc.job.get('kind'))
         ) from exc
     return job
 

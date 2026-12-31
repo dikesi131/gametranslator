@@ -19,6 +19,8 @@ import re
 import shutil
 from pathlib import Path
 
+from backend.i18n import t
+
 from ..base import EngineAdapter
 from . import asar, ks
 
@@ -113,7 +115,7 @@ class TyranoAdapter(EngineAdapter):
     def extract(self, game_dir, options=None):
         found = self.find_root(game_dir)
         if not found:
-            raise RuntimeError(f"不是可识别的 TyranoScript 游戏目录: {game_dir}")
+            raise RuntimeError(t("不是可识别的 TyranoScript 游戏目录: {game_dir}", game_dir=game_dir))
         root, info = found
         ks_sources = self._ks_sources(info)  # [(rel_posix, bytes)]
         entries = []
@@ -151,7 +153,7 @@ class TyranoAdapter(EngineAdapter):
                 if rel.endswith(".ks") and rel.startswith("data/") and keep(rel):
                     out.append((rel, asar.read_file(info["asar"], rel)))
             return out
-        raise RuntimeError("未找到 data/ 剧本目录或 app.asar")
+        raise RuntimeError(t("未找到 data/ 剧本目录或 app.asar"))
 
     def _parse_ks(self, rel, text, entries):
         ks.parse_entries(rel, text, entries)
@@ -162,7 +164,7 @@ class TyranoAdapter(EngineAdapter):
         options = options or {}
         found = self.find_root(game_dir)
         if not found:
-            raise RuntimeError(f"不是可识别的 TyranoScript 游戏目录: {game_dir}")
+            raise RuntimeError(t("不是可识别的 TyranoScript 游戏目录: {game_dir}", game_dir=game_dir))
         root, info = found
         asar_src = info["asar"] if (info["asar"] and not info["data_dir"]) else None
         app_root = info["app_dir"] or (info["data_dir"].parent if info["data_dir"] else root)
@@ -197,7 +199,7 @@ class TyranoAdapter(EngineAdapter):
                     fp = app_root / rel
                     data = fp.read_bytes()
             except (asar.AsarError, OSError) as exc:
-                result["errors"].append(f"{rel}: 读取失败 {exc}")
+                result["errors"].append(t("{rel}: 读取失败 {exc}", rel=rel, exc=exc))
                 continue
             new_data, errors = ks.apply_replacements(data, repl)
             result["errors"].extend(f"{rel}: {e}" for e in errors)
@@ -272,9 +274,13 @@ class TyranoAdapter(EngineAdapter):
     @staticmethod
     def _check_hits(hits, missed, new_files, result):
         if missed:
-            result["errors"].append(f"asar 中未找到 {len(missed)} 个目标文件: {missed[:5]}")
+            result["errors"].append(
+                t("asar 中未找到 {n} 个目标文件: {missed}", n=len(missed), missed=missed[:5])
+            )
         if hits != len(new_files) - len(missed):
-            result["errors"].append(f"替换计数异常: hits={hits} missed={len(missed)}")
+            result["errors"].append(
+                t("替换计数异常: hits={hits} missed={missed}", hits=hits, missed=len(missed))
+            )
 
     @staticmethod
     def _write_note(out_root, lines):

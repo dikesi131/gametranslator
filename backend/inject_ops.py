@@ -12,6 +12,8 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+from backend.i18n import t
+
 from . import db, engines, paths
 
 BACKUP_NAME = "backups"
@@ -21,10 +23,13 @@ PREVIEW_CACHE: dict[str, dict] = {}
 PREVIEW_LOCK = threading.RLock()
 
 
+class RollbackConflict(ValueError):
+    """回填后游戏文件又被改动。API 层转成 409，前端按状态码分支，不再匹配中文消息文本。"""
+
 def _project(pid: int) -> dict:
     p = db.query_one("SELECT * FROM projects WHERE id=?", (pid,))
     if not p:
-        raise ValueError("项目不存在")
+        raise ValueError(t("项目不存在"))
     return p
 
 
@@ -35,7 +40,7 @@ def _rows(pid: int) -> list[dict]:
         (pid,),
     )
     if not rows:
-        raise ValueError("没有任何已翻译条目，无法回填")
+        raise ValueError(t("没有任何已翻译条目，无法回填"))
     return rows
 
 
@@ -324,14 +329,14 @@ def _safe_dest(root: Path, rel: str) -> Path:
     try:
         dest.relative_to(base)
     except ValueError as exc:
-        raise ValueError(f"非法目标路径: {rel}") from exc
+        raise ValueError(t("非法目标路径: {rel}", rel=rel)) from exc
     return dest
 
 
 def _db_operation_row(op_id: int) -> dict:
     row = db.query_one("SELECT * FROM inject_operations WHERE id=?", (op_id,))
     if not row:
-        raise ValueError("回填操作记录不存在")
+        raise ValueError(t("回填操作记录不存在"))
     for key in ("options_json", "files_json", "verify_json", "errors_json"):
         try:
             row[key[:-5]] = json.loads(row.get(key) or "null")
@@ -437,14 +442,14 @@ def _verify(engine: str, root: Path, result: dict, mode: str) -> dict:
                 if fp.name == "System.json" or not fp.name.endswith(".json"):
                     continue
                 json.loads(fp.read_text(encoding="utf-8"))
-            check("json_parse", True, f"{len(files)} 个 JSON 文件可解析")
+            check("json_parse", True, t("{files} 个 JSON 文件可解析", files=len(files)))
         except Exception as exc:
             check("json_parse", False, str(exc)[:300])
     elif engine == "pgmmv":
         try:
             target = root / "Resources" / "data" / "project.json"
             json.loads(target.read_text(encoding="utf-8"))
-            check("project_json", True, "project.json 可解析")
+            check("project_json", True, t("project.json 可解析"))
         except Exception as exc:
             check("project_json", False, str(exc)[:300])
     elif engine == "godot":
@@ -454,9 +459,9 @@ def _verify(engine: str, root: Path, result: dict, mode: str) -> dict:
 
             pck_path = GodotAdapter.find_pck(root)
             if pck_path is None:
-                raise ValueError("未找到 PCK")
+                raise ValueError(t("未找到 PCK"))
             arch = pck.parse_pck(pck_path)
-            check("pck_parse", True, f"{len(arch.entries)} 个条目")
+            check("pck_parse", True, t("{entries} 个条目", entries=len(arch.entries)))
         except Exception as exc:
             check("pck_parse", False, str(exc)[:300])
     elif engine == "tyrano":
@@ -467,9 +472,9 @@ def _verify(engine: str, root: Path, result: dict, mode: str) -> dict:
             found = TyranoAdapter.find_root(root)
             if found and found[1].get("asar") and not found[1].get("data_dir"):
                 files = asar.list_files(found[1]["asar"])
-                check("asar_parse", bool(files), f"{len(files)} 个文件")
+                check("asar_parse", bool(files), t("{files} 个文件", files=len(files)))
             else:
-                check("tyrano_files", bool(result.get("files_written")), "输出文件已生成")
+                check("tyrano_files", bool(result.get("files_written")), t("输出文件已生成"))
         except Exception as exc:
             check("asar_parse", False, str(exc)[:300])
     elif engine.startswith("unity"):
@@ -481,7 +486,7 @@ def _verify(engine: str, root: Path, result: dict, mode: str) -> dict:
                     bool(auto and auto[0].stat().st_size > 0),
                     str(auto[0]) if auto else "",
                 )
-            check("unity_files", True, f"{len(written)} 个输出")
+            check("unity_files", True, t("{written} 个输出", written=len(written)))
         except Exception as exc:
             check("unity_files", False, str(exc)[:300])
     return {"ok": all(c["ok"] for c in checks), "checks": checks}
@@ -532,7 +537,7 @@ def execute_inject(
             options_norm = dict(options or {})
             expected = _fingerprint(pid, rows, mode, out_dir, options_norm)
             if cached_entry["fingerprint"] != expected:
-                raise ValueError("预览结果已过期或参数/条目已变化，请重新预览")
+                raise ValueError(t("预览结果已过期或参数/条目已变化，请重新预览"))
             entry = cached_entry
             cached = True
     if entry is None:
@@ -625,7 +630,7 @@ def execute_inject(
                     rollback_operation(pid, op_id, _internal=True, force=True)
                     status = "rolled_back"
                 except Exception as rollback_exc:
-                    errors.append(f"自动回滚失败: {rollback_exc}")
+                    errors.append(t("自动回滚失败: {rollback_exc}", rollback_exc=rollback_exc))
         db.execute(
             """UPDATE inject_operations SET status=?, entries_applied=?, files_json=?,
                verify_json=?, errors_json=?, finished_at=? WHERE id=?""",
@@ -646,8 +651,8 @@ def execute_inject(
             ),
         )
         if status == "failed":
-            detail = "；".join(errors[:3]) or "回填失败"
-            raise ValueError(f"回填失败: {detail}")
+            detail = "；".join(errors[:3]) or t("回填失败")
+            raise ValueError(t("回填失败: {detail}", detail=detail))
         if mode == "game":
             prune_backups(pid)
         if engine == "pgmmv":
@@ -670,13 +675,13 @@ def execute_inject(
 def rollback_operation(pid: int, op_id: int, _internal: bool = False, force: bool = False) -> dict:
     row = _db_operation_row(op_id)
     if int(row["project_id"]) != int(pid):
-        raise ValueError("操作记录不属于该项目")
+        raise ValueError(t("操作记录不属于该项目"))
     if not _internal and row["mode"] != "game":
-        raise ValueError("补丁目录模式不需要回滚到游戏；可删除输出目录")
+        raise ValueError(t("补丁目录模式不需要回滚到游戏；可删除输出目录"))
     backup_dir = Path(row.get("backup_dir") or "")
     manifest_path = backup_dir / "manifest.json"
     if not backup_dir.is_dir() or not manifest_path.is_file():
-        raise ValueError("该操作没有可用的游戏文件备份（可能已被清理）")
+        raise ValueError(t("该操作没有可用的游戏文件备份（可能已被清理）"))
     project = _project(pid)
     game_dir = Path(project["game_dir"]).resolve()
     manifest = json.loads(manifest_path.read_text(encoding="utf-8")).get("files") or []
@@ -694,10 +699,11 @@ def rollback_operation(pid: int, op_id: int, _internal: bool = False, force: boo
             ):
                 changed.append(rel)
         if changed:
-            raise ValueError(
-                "文件在回填后已被修改（"
-                + "、".join(changed[:5])
-                + "）；如确认仍要强制回滚请使用 force=true"
+            raise RollbackConflict(
+                t(
+                    "文件在回填后已被修改（{changed}）；如确认仍要强制回滚请使用 force=true",
+                    changed="、".join(changed[:5]),
+                )
             )
     safety_dir = backup_dir / "rollback_safety"
     safety_dir.mkdir(parents=True, exist_ok=True)
@@ -720,9 +726,10 @@ def rollback_operation(pid: int, op_id: int, _internal: bool = False, force: boo
         elif target.is_file():
             target.unlink()
         restored.append(rel)
+    detail = t("恢复 {restored} 个文件", restored=len(restored))
     verify = {
         "ok": True,
-        "checks": [{"name": "rollback", "ok": True, "detail": f"恢复 {len(restored)} 个文件"}],
+        "checks": [{"name": "rollback", "ok": True, "detail": detail}],
     }
     db.execute(
         "UPDATE inject_operations SET status=?, verify_json=?, finished_at=? WHERE id=?",

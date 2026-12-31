@@ -114,7 +114,8 @@ async function rollback(row) {
     try {
       r = await api.post(`/api/projects/${props.projectId}/inject/operations/${row.id}/rollback`)
     } catch (err) {
-      if (!String(err?.message || '').includes('已被修改')) throw err
+      // 按状态码分支：后端 409 表示文件已被改动，需要强制确认（不匹配消息文本，切语言也不会失效）
+      if (err?.status !== 409) throw err
       try {
         await ElMessageBox.confirm(
           t('部分文件在回填后被修改（可能是游戏更新或手动改动）。确定强制回滚到回填前状态？'),

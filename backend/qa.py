@@ -9,6 +9,8 @@ import re
 import threading
 from collections import Counter, defaultdict
 
+from backend.i18n import get_locale, t
+
 from . import db
 
 _SUMMARY_CACHE: dict[tuple, dict] = {}
@@ -93,7 +95,7 @@ def analyze(
                 "json_path": row["json_path"],
                 "severity": sev,
                 "category": cat,
-                "category_label": CATEGORY_LABELS.get(cat, cat),
+                "category_label": t(CATEGORY_LABELS.get(cat, cat)),
                 "source": row["source"],
                 "translation": row["translation"],
                 "status": row["status"],
@@ -114,14 +116,14 @@ def analyze(
         if not translation.strip():
             untranslated_count += 1
             if include_untranslated:
-                add(row, "untranslated", "info", "尚未翻译")
+                add(row, "untranslated", "info", t("尚未翻译"))
             continue
         s_norm = source.strip()
         t_norm = translation.strip()
         if s_norm and s_norm == t_norm:
-            add(row, "same_as_source", "warning", "译文与原文相同")
+            add(row, "same_as_source", "warning", t("译文与原文相同"))
         if check_kana and KANA_RE.search(t_norm):
-            add(row, "kana_left", "warning", "目标语言不是日语，但译文中仍含日文假名")
+            add(row, "kana_left", "warning", t("目标语言不是日语，但译文中仍含日文假名"))
         src_tokens = _tokens(source)
         tr_tokens = _tokens(translation)
         if src_tokens != tr_tokens:
@@ -129,21 +131,25 @@ def analyze(
             extra = list((tr_tokens - src_tokens).elements())
             parts = []
             if missing:
-                parts.append("缺少 " + " ".join(missing[:8]))
+                parts.append(t("缺少 {tokens}", tokens=" ".join(missing[:8])))
             if extra:
-                parts.append("多出 " + " ".join(extra[:8]))
-            add(row, "control_mismatch", "error", "控制符/占位符不一致", "；".join(parts))
+                parts.append(t("多出 {tokens}", tokens=" ".join(extra[:8])))
+            add(row, "control_mismatch", "error", t("控制符/占位符不一致"), "；".join(parts))
         if s_norm and len(t_norm) > max(len(s_norm) * max_ratio, len(s_norm) + 24):
             add(
                 row,
                 "length_warning",
                 "info",
-                f"译文明显长于原文（{len(t_norm)} vs {len(s_norm)} 字符）",
+                t(
+                    "译文明显长于原文（{t_norm} vs {s_norm} 字符）",
+                    t_norm=len(t_norm),
+                    s_norm=len(s_norm),
+                ),
             )
         if (source != source.lstrip() or source != source.rstrip()) and (
             translation == translation.strip()
         ):
-            add(row, "whitespace_warning", "info", "原文首尾有空白，译文丢失了空白")
+            add(row, "whitespace_warning", "info", t("原文首尾有空白，译文丢失了空白"))
         if s_norm and glossary and s_norm != t_norm:
             for term in glossary:
                 g_term = str(term.get("term") or "")
@@ -155,7 +161,7 @@ def analyze(
                         row,
                         "glossary_miss",
                         "warning",
-                        f"原文包含术语「{g_term}」，译文未使用「{g_tr}」",
+                        t("原文包含术语「{g_term}」，译文未使用「{g_tr}」", g_term=g_term, g_tr=g_tr),
                     )
                     break
         if s_norm in conflict_sources:
@@ -164,7 +170,7 @@ def analyze(
                 row,
                 "duplicate_conflict",
                 "warning",
-                f"同一原文存在 {len(values)} 种译法",
+                t("同一原文存在 {values} 种译法", values=len(values)),
                 " / ".join(v[:80] for v in values[:5]),
             )
 
@@ -189,7 +195,7 @@ def analyze(
             "untranslated": untranslated_count,
             "by_severity": dict(summary_by_severity),
             "by_category": dict(summary_by_category),
-            "category_labels": CATEGORY_LABELS,
+            "category_labels": {k: t(v) for k, v in CATEGORY_LABELS.items()},
         },
         "items": filtered,
         "filters": {
@@ -225,6 +231,7 @@ def _summary_cache_key(pid: int) -> tuple:
         str(stats["m"]) if stats else "",
         gl_hash,
         json.dumps(relevant, sort_keys=True, ensure_ascii=False),
+        get_locale(),  # summary.category_labels 已按语言翻译，缓存需按 locale 分键
     )
 
 

@@ -9,6 +9,8 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel
 
+from backend.i18n import t
+
 from .. import db, engines, inject_ops, jobs
 from ..engines.rpgmaker import hendrix
 
@@ -50,7 +52,7 @@ def _stats(pid):
 def _project_dict(pid):
     p = db.query_one("SELECT * FROM projects WHERE id=?", (pid,))
     if not p:
-        raise HTTPException(404, "项目不存在")
+        raise HTTPException(404, t("项目不存在"))
     p["meta"] = json.loads(p.get("meta") or "{}")
     p["stats"] = _stats(pid)
     return p
@@ -69,15 +71,12 @@ def list_projects():
 def create_project(req: ProjectCreate):
     game_dir = Path(req.game_dir.strip().strip('"'))
     if not game_dir.is_dir():
-        raise HTTPException(400, f"目录不存在: {game_dir}")
+        raise HTTPException(400, t("目录不存在: {game_dir}", game_dir=game_dir))
     eid, _ = engines.detect_engine(game_dir)
     if eid is None:
         raise HTTPException(
             400,
-            "无法识别引擎：目前支持 RPG Maker MV/MZ（data/System.json 或 www/data/System.json）、"
-            "Pixel Game Maker MV（Resources/data/project.json）、Unity（UnityPlayer.dll + *_Data）"
-            "、TyranoScript（*_tyrano_data.sav / tyrano/ + data/scenario / app.asar 内 tyrano 树）"
-            "与 Godot（未加密 .pck，含 Tyrano .ks / JSON）",
+            t("无法识别引擎：目前支持 RPG Maker MV/MZ（data/System.json 或 www/data/System.json）、Pixel Game Maker MV（Resources/data/project.json）、Unity（UnityPlayer.dll + *_Data）、TyranoScript（*_tyrano_data.sav / tyrano/ + data/scenario / app.asar 内 tyrano 树）与 Godot（未加密 .pck，含 Tyrano .ks / JSON）"),
         )
     name = req.name.strip() or game_dir.name
     db.execute(
@@ -106,7 +105,7 @@ def _extract_sync(pid: int) -> dict:
     try:
         entries, meta = adapter.extract(p["game_dir"], options={"settings": db.get_settings()})
     except Exception as exc:
-        raise HTTPException(400, f"提取失败: {exc}") from exc
+        raise HTTPException(400, t("提取失败: {exc}", exc=exc)) from exc
     before = db.query_one("SELECT COUNT(*) AS c FROM entries WHERE project_id=?", (pid,))["c"]
     ts = db.now()
     db.executemany(
@@ -151,7 +150,7 @@ def _run_extract_job(job_id, event, job, pid):
     result = _extract_sync(pid)
     job["done"] = int(result.get("extracted") or 0)
     job["total"] = job["done"]
-    job["stage"] = "已完成"
+    job["stage"] = t("已完成")
     return result
 
 
@@ -161,20 +160,20 @@ def extract_start(pid: int):
     active = jobs.find_active(pid)
     if active is not None:
         raise HTTPException(
-            409, f"该项目已有任务正在运行：{active.get('title') or active.get('kind')}"
+            409, t("该项目已有任务正在运行：{kind}", kind=active.get('title') or active.get('kind'))
         )
     try:
         return jobs.start_job(
             pid,
             "extract",
-            "提取文本",
+            t("提取文本"),
             _run_extract_job,
             args=(pid,),
             fields={"extracted": 0},
         )
     except jobs.ProjectBusyError as exc:
         raise HTTPException(
-            409, f"该项目已有任务正在运行：{exc.job.get('title') or exc.job.get('kind')}"
+            409, t("该项目已有任务正在运行：{kind}", kind=exc.job.get('title') or exc.job.get('kind'))
         ) from exc
 
 
@@ -200,33 +199,46 @@ def project_overview(pid: int):
     translate_ready = llm_configured or fallback_ready
     tools = bootstrap.detect_tools(cfg)
     if not stats.get("total"):
-        next_action = {"kind": "extract", "label": "提取文本", "reason": "项目中还没有文本条目"}
+        next_action = {
+            "kind": "extract",
+            "label": t("提取文本"),
+            "reason": t("项目中还没有文本条目"),
+        }
     elif not translate_ready:
         next_action = {
             "kind": "configure_llm",
-            "label": "配置翻译模型",
-            "reason": "尚未配置 LLM Base URL/模型，且免费接口降级未开启",
+            "label": t("配置翻译模型"),
+            "reason": t("尚未配置 LLM Base URL/模型，且免费接口降级未开启"),
         }
     elif stats.get("translated", 0) < stats.get("total", 0):
+        pending = stats.get("total", 0) - stats.get("translated", 0)
         next_action = {
             "kind": "translate",
-            "label": "翻译未翻译条目",
-            "reason": f"还有 {stats.get('total', 0) - stats.get('translated', 0)} 条未翻译",
+            "label": t("翻译未翻译条目"),
+            "reason": t("还有 {pending} 条未翻译", pending=pending),
         }
     elif by_status.get("mt", 0):
         next_action = {
             "kind": "review",
-            "label": "校对机翻条目",
-            "reason": f"有 {by_status.get('mt', 0)} 条机翻待校对",
+            "label": t("校对机翻条目"),
+            "reason": t("有 {mt} 条机翻待校对", mt=by_status.get("mt", 0)),
         }
     elif qa_summary.get("total", 0) or qa_summary.get("untranslated", 0):
         next_action = {
             "kind": "qa",
-            "label": "处理质量问题",
-            "reason": f"QA 发现 {qa_summary.get('total', 0)} 个问题 / {qa_summary.get('untranslated', 0)} 条未翻译",
+            "label": t("处理质量问题"),
+            "reason": t(
+                "QA 发现 {total} 个问题 / {untranslated} 条未翻译",
+                total=qa_summary.get("total", 0),
+                untranslated=qa_summary.get("untranslated", 0),
+            ),
         }
     else:
-        next_action = {"kind": "inject", "label": "预览并回填", "reason": "翻译与校对已完成"}
+        next_action = {
+            "kind": "inject",
+            "label": t("预览并回填"),
+            "reason": t("翻译与校对已完成"),
+        }
     return {
         "project": project,
         "stats": stats,
@@ -252,14 +264,14 @@ def extract_stop(pid: int):
 def _run_inject_preview_job(job_id, event, job, pid, req):
     if event.is_set():
         return None
-    job["stage"] = "生成沙箱 / 分析文件"
+    job["stage"] = t("生成沙箱 / 分析文件")
     return inject_ops.preview_inject(pid, mode=req.mode, out_dir=req.out_dir, options=req.options)
 
 
 def _run_inject_job(job_id, event, job, pid, req):
     if event.is_set():
         return None
-    job["stage"] = "备份 / 写入 / 验证"
+    job["stage"] = t("备份 / 写入 / 验证")
     return inject_ops.execute_inject(
         pid,
         mode=req.mode,
@@ -277,13 +289,13 @@ def inject_preview(pid: int, req: InjectReq):
             return jobs.start_job(
                 pid,
                 "inject_preview",
-                "回填预览",
+                t("回填预览"),
                 _run_inject_preview_job,
                 args=(pid, req),
                 fields={"cancellable": True},
             )
         except jobs.ProjectBusyError as exc:
-            raise HTTPException(409, f"该项目已有任务正在运行：{exc.job.get('title')}") from exc
+            raise HTTPException(409, t("该项目已有任务正在运行：{title}", title=exc.job.get('title'))) from exc
     try:
         return inject_ops.preview_inject(
             pid, mode=req.mode, out_dir=req.out_dir, options=req.options
@@ -303,6 +315,8 @@ def inject_operation_rollback(pid: int, op_id: int, req: RollbackReq | None = No
     _project_dict(pid)
     try:
         return inject_ops.rollback_operation(pid, op_id, force=bool(req and req.force))
+    except inject_ops.RollbackConflict as exc:
+        raise HTTPException(409, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
 
@@ -315,13 +329,13 @@ def inject(pid: int, req: InjectReq):
             return jobs.start_job(
                 pid,
                 "inject_execute",
-                "执行回填",
+                t("执行回填"),
                 _run_inject_job,
                 args=(pid, req),
                 fields={"cancellable": False},
             )
         except jobs.ProjectBusyError as exc:
-            raise HTTPException(409, f"该项目已有任务正在运行：{exc.job.get('title')}") from exc
+            raise HTTPException(409, t("该项目已有任务正在运行：{title}", title=exc.job.get('title'))) from exc
     try:
         return inject_ops.execute_inject(
             pid,
@@ -382,9 +396,9 @@ def export(pid: int, format: str = "json", lang_column: str = "zh_TW"):
     if format == "hendrix":
         project = _project_dict(pid)
         if not project["engine"].startswith("rpgmaker-"):
-            raise HTTPException(400, "Hendrix CSV 仅支持 RPG Maker MV/MZ 项目")
+            raise HTTPException(400, t("Hendrix CSV 仅支持 RPG Maker MV/MZ 项目"))
         if lang_column not in hendrix.TRANSLATION_COLUMNS:
-            raise HTTPException(400, f"不支持的译文列: {lang_column}")
+            raise HTTPException(400, t("不支持的译文列: {lang_column}", lang_column=lang_column))
         content, _ = hendrix.build_export(rows, lang_column)
         return Response(
             content=content,

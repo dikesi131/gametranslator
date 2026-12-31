@@ -9,6 +9,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from backend.i18n import t
+
 from ..engines.unity.adapter import DATA_ROOT, UnityAdapter, find_assetstudio_cli
 
 KIND_TYPES = {
@@ -31,14 +33,15 @@ EXP_RE = re.compile(r"Exported \[(\d+)/(\d+)\]")
 def extract(game_dir, out_dir, kinds, options, progress, engine_id, cancel=None):
     _root, data_dir = UnityAdapter.find_game_root(Path(game_dir))
     if data_dir is None:
-        raise ValueError(f"未找到 Unity 数据目录: {game_dir}")
+        raise ValueError(t("未找到 Unity 数据目录: {game_dir}", game_dir=game_dir))
     cli = find_assetstudio_cli(options.get("settings"), options.get("assetstudio_cli"))
 
     types = []
     for k in kinds:
-        for t in KIND_TYPES[k]:
-            if t not in types:
-                types.append(t)
+        # 循环变量不能叫 t：与 backend.i18n.t 冲突（F823/F402）
+        for type_name in KIND_TYPES[k]:
+            if type_name not in types:
+                types.append(type_name)
 
     out_dir = Path(out_dir)
     staging = out_dir / "_unity_staging"
@@ -113,7 +116,11 @@ def extract(game_dir, out_dir, kinds, options, progress, engine_id, cancel=None)
         if proc.returncode != 0 or not finished:
             shutil.rmtree(staging, ignore_errors=True)
             raise RuntimeError(
-                f"AssetStudioMod 导出失败(rc={proc.returncode}):\n" + "".join(tail)[-800:]
+                t(
+                    "AssetStudioMod 导出失败(rc={returncode}):\n{output}",
+                    returncode=proc.returncode,
+                    output="".join(tail)[-800:],
+                )
             )
 
     report = {

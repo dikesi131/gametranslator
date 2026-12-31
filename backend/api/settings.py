@@ -5,6 +5,8 @@ import time
 from fastapi import APIRouter
 from pydantic import BaseModel
 
+from backend.i18n import t
+
 from .. import db, secrets
 from ..translate.free_web import FallbackChain, fallback_enabled
 from ..translate.openai_compat import DEFAULT_SYSTEM_PROMPT, OpenAICompatTranslator
@@ -56,7 +58,7 @@ def test_settings(body: SettingsBody | None = None):
             payload.pop("llm_api_key", None)
         cfg.update({k: v for k, v in payload.items() if v is not None})
     if not (cfg.get("llm_base_url") and cfg.get("llm_model")):
-        return {"ok": False, "error": "未配置 llm_base_url / llm_model"}
+        return {"ok": False, "error": t("未配置 llm_base_url / llm_model")}
     t0 = time.time()
     try:
         tr = OpenAICompatTranslator(
@@ -82,7 +84,7 @@ def test_fallback(body: SettingsBody | None = None):
     if body and body.settings:
         cfg.update({k: v for k, v in body.settings.items() if v is not None})
     if not fallback_enabled(cfg):
-        return {"ok": False, "error": "免费接口降级已关闭", "results": []}
+        return {"ok": False, "error": t("免费接口降级已关闭"), "results": []}
     chain = FallbackChain(names=cfg.get("fallback_providers"))
     results = chain.probe(
         "こんにちは、世界！", cfg.get("src_lang", "日语"), cfg.get("tgt_lang", "简体中文")

@@ -12,6 +12,8 @@
 
 from pathlib import Path
 
+from backend.i18n import t
+
 from ..engines import detect_engine
 
 ALL_KINDS = ("cg", "audio", "video")
@@ -55,14 +57,14 @@ def extract_media(
     """
     eid, _ = detect_engine(game_dir)
     if eid is None:
-        raise ValueError(f"无法识别引擎（支持 RPG Maker MV/MZ、PGMMV、Unity）: {game_dir}")
+        raise ValueError(t("无法识别引擎（支持 RPG Maker MV/MZ、PGMMV、Unity）: {game_dir}", game_dir=game_dir))
     if eid in ("tyrano", "godot"):
         raise ValueError(
-            f"引擎 {eid} 暂不支持资源一键提取；请用对应解包工具（asar / GodotPCKTool / GDRE Tools）"
+            t("引擎 {eid} 暂不支持资源一键提取；请用对应解包工具（asar / GodotPCKTool / GDRE Tools）", eid=eid)
         )
     kinds = tuple(k for k in ALL_KINDS if k in set(kinds))
     if not kinds:
-        raise ValueError("kinds 为空")
+        raise ValueError(t("kinds 为空"))
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     options = options or {}

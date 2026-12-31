@@ -11,6 +11,8 @@ import re
 from collections import Counter
 from pathlib import Path
 
+from backend.i18n import t
+
 from . import hendrix
 
 NAME_TAG_RE = re.compile(r"\\[nN]<([^<>]+)>")
@@ -139,5 +141,5 @@ def apply_names(layout: hendrix.Layout, name_map, lang_column="zh_TW", dry_run=F
         if str(k).strip() and str(v).strip()
     ]
     if not rows:
-        raise ValueError("没有可写入的名字译文")
+        raise ValueError(t("没有可写入的名字译文"))
     return hendrix.sync_csv(layout, rows, lang_column=lang_column, dry_run=dry_run)

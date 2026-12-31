@@ -6,6 +6,8 @@ from typing import Annotated
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 
+from backend.i18n import t
+
 from .. import db, importer
 
 router = APIRouter(prefix="/api/projects", tags=["imports"])
@@ -25,7 +27,7 @@ class ApplyReq(PathReq):
 def _project(pid):
     project = db.query_one("SELECT * FROM projects WHERE id=?", (pid,))
     if not project:
-        raise HTTPException(404, "项目不存在")
+        raise HTTPException(404, t("项目不存在"))
     return project
 
 
@@ -45,7 +47,7 @@ def _apply(project, filename, data, req: ApplyReq):
     pid = project["id"]
     target = (req.target or "db").lower()
     if target not in ("db", "csv", "both"):
-        raise HTTPException(400, f"不支持的目标: {req.target}")
+        raise HTTPException(400, t("不支持的目标: {target}", target=req.target))
     try:
         kind, pairs, stats, preview = _parse_and_preview(pid, filename, data)
         result = {

@@ -725,5 +725,6 @@ export default {
   "（{0} 次 · {1}）": "({0} times · {1})",
   "预览匹配 {0} 条": "Preview matched {0} entries",
   "检测到 {0} 个术语在同一作用域内有不同译文（与现有术语冲突，或文件内重复定义）。请为每个术语选择最终保留的译文；未选择的将被跳过、不写入。": "Detected {0} terms with different translations in the same scope (conflict with existing terms or duplicate definitions in file). Choose the translation to keep for each term; unselected terms are skipped and not written.",
-  "其余 {0} 个新术语将正常导入，{1} 条无变化": "Other {0} new terms will be imported normally, {1} unchanged"
+  "其余 {0} 个新术语将正常导入，{1} 条无变化": "Other {0} new terms will be imported normally, {1} unchanged",
+  "网络错误": "Network error"
 }

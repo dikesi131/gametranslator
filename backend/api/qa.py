@@ -3,6 +3,8 @@
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 
+from backend.i18n import t
+
 from .. import db, qa
 
 router = APIRouter(prefix="/api/projects", tags=["qa"])
@@ -11,7 +13,7 @@ router = APIRouter(prefix="/api/projects", tags=["qa"])
 def _project(pid: int):
     p = db.query_one("SELECT * FROM projects WHERE id=?", (pid,))
     if not p:
-        raise HTTPException(404, "项目不存在")
+        raise HTTPException(404, t("项目不存在"))
     return p
 
 

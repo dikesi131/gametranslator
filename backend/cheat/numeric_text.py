@@ -13,6 +13,8 @@ import math
 import re
 from dataclasses import dataclass
 
+from backend.i18n import t
+
 _NUMBER_RE = re.compile(r"-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?")
 _IDENT_RE = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*")
 
@@ -42,13 +44,13 @@ class _Parser:
         node = self._parse_value()
         self._skip_ws()
         if self.i != self.n:
-            raise ValueError(f"文档末尾存在无法解析的内容（位置 {self.i}）")
+            raise ValueError(t("文档末尾存在无法解析的内容（位置 {i}）", i=self.i))
         return node
 
     def _parse_value(self) -> _Node:
         self._skip_ws()
         if self.i >= self.n:
-            raise ValueError("文档意外结束")
+            raise ValueError(t("文档意外结束"))
         ch = self.text[self.i]
         if ch == "{":
             return self._parse_object()
@@ -71,12 +73,12 @@ class _Parser:
             if any(ch in raw for ch in ".eE"):
                 return _Node("float", float(raw), start=start, end=self.i)
             return _Node("int", int(raw), start=start, end=self.i)
-        raise ValueError(f"无法解析的字符 {ch!r}（位置 {self.i}）")
+        raise ValueError(t("无法解析的字符 {ch!r}（位置 {pos}）", ch=ch, pos=self.i))
 
     def _parse_string(self) -> _Node:
         self._skip_ws()
         if self.i >= self.n or self.text[self.i] != '"':
-            raise ValueError(f"期望字符串（位置 {self.i}）")
+            raise ValueError(t("期望字符串（位置 {i}）", i=self.i))
         start = self.i
         self.i += 1
         escaped = False
@@ -99,7 +101,7 @@ class _Parser:
                     value = raw[1:-1]
                 return _Node("string", value, start=start, end=self.i)
             self.i += 1
-        raise ValueError(f"字符串没有结束（位置 {start}）")
+        raise ValueError(t("字符串没有结束（位置 {start}）", start=start))
 
     def _parse_array(self) -> _Node:
         start = self.i
@@ -113,7 +115,7 @@ class _Parser:
             items.append(self._parse_value())
             self._skip_ws()
             if self.i >= self.n:
-                raise ValueError(f"数组没有结束（位置 {start}）")
+                raise ValueError(t("数组没有结束（位置 {start}）", start=start))
             ch = self.text[self.i]
             if ch == ",":
                 self.i += 1
@@ -125,7 +127,7 @@ class _Parser:
             if ch == "]":
                 self.i += 1
                 break
-            raise ValueError(f"数组中期望 ',' 或 ']'（位置 {self.i}）")
+            raise ValueError(t("数组中期望 ',' 或 ']'（位置 {i}）", i=self.i))
         return _Node("list", items=items, start=start, end=self.i)
 
     def _parse_object(self) -> _Node:
@@ -141,7 +143,7 @@ class _Parser:
             key = str(key_node.value)
             self._skip_ws()
             if self.i >= self.n or self.text[self.i] != ":":
-                raise ValueError(f"对象中期望 ':'（位置 {self.i}）")
+                raise ValueError(t("对象中期望 ':'（位置 {i}）", i=self.i))
             self.i += 1
             value = self._parse_value()
             if key == "__type" and value.kind == "string":
@@ -155,7 +157,7 @@ class _Parser:
                         inline.value = float(inline.value)
                     self._skip_ws()
                     if self.i >= self.n or self.text[self.i] != "}":
-                        raise ValueError(f"内联 ES3 类型后期望 '}}'（位置 {self.i}）")
+                        raise ValueError(t("内联 ES3 类型后期望 '}}'（位置 {i}）", i=self.i))
                     self.i += 1
                     entries.append(("__type", value))
                     entries.append(("value", inline))
@@ -163,7 +165,7 @@ class _Parser:
             entries.append((key, value))
             self._skip_ws()
             if self.i >= self.n:
-                raise ValueError(f"对象没有结束（位置 {start}）")
+                raise ValueError(t("对象没有结束（位置 {start}）", start=start))
             ch = self.text[self.i]
             if ch == ",":
                 self.i += 1
@@ -175,7 +177,7 @@ class _Parser:
             if ch == "}":
                 self.i += 1
                 break
-            raise ValueError(f"对象中期望 ',' 或 '}}'（位置 {self.i}）")
+            raise ValueError(t("对象中期望 ',' 或 '}}'（位置 {i}）", i=self.i))
         return _Node("object", entries=entries, start=start, end=self.i)
 
 
@@ -246,19 +248,19 @@ def apply_numeric_updates(text: str, updates: dict) -> tuple[str, list[str]]:
     for path, raw_value in updates.items():
         field = by_path.get(path)
         if field is None:
-            raise ValueError(f"数值字段不存在或不是数字: {path}")
+            raise ValueError(t("数值字段不存在或不是数字: {path}", path=path))
         if isinstance(raw_value, bool) or not isinstance(raw_value, (int, float)):
-            raise ValueError(f"字段 {path} 必须是数字")
+            raise ValueError(t("字段 {path} 必须是数字", path=path))
         kind = field["value_type"]
         if kind == "int":
             if not isinstance(raw_value, int):
-                raise ValueError(f"字段 {path} 是整数，不能写入小数")
+                raise ValueError(t("字段 {path} 是整数，不能写入小数", path=path))
             new_value = int(raw_value)
             literal = str(new_value)
         else:
             new_value = float(raw_value)
             if not math.isfinite(new_value):
-                raise ValueError(f"字段 {path} 必须是有限数字")
+                raise ValueError(t("字段 {path} 必须是有限数字", path=path))
             literal = json.dumps(new_value, allow_nan=False)
         if field["value"] != new_value:
             replacements.append((field["start"], field["end"], literal, path))

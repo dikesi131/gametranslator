@@ -16,6 +16,8 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 
+from backend.i18n import t
+
 from . import numeric_text
 
 BACKUP_DIR_NAME = "_translator_backups"
@@ -99,13 +101,13 @@ def _encode_id(path: Path) -> str:
 
 def _decode_id(save_id: str) -> Path:
     if not save_id or any(ch in save_id for ch in "/\\"):
-        raise ValueError("非法存档 ID")
+        raise ValueError(t("非法存档 ID"))
     padding = "=" * (-len(save_id) % 4)
     try:
         raw = base64.urlsafe_b64decode(save_id + padding)
         return Path(raw.decode("utf-8"))
     except (ValueError, UnicodeDecodeError) as exc:
-        raise ValueError("非法存档 ID") from exc
+        raise ValueError(t("非法存档 ID")) from exc
 
 
 def _iter_save_files(roots: list[Path]):
@@ -132,7 +134,7 @@ def _resolve_file(game_dir, save_id: str, home=None) -> tuple[Path, Path]:
     for path, root in _iter_save_files(roots):
         if path.resolve() == target.resolve():
             return path, root
-    raise ValueError("存档不存在或已移动，请刷新存档列表")
+    raise ValueError(t("存档不存在或已移动，请刷新存档列表"))
 
 
 def _decode_text(raw: bytes) -> tuple[str, bool]:
@@ -140,7 +142,7 @@ def _decode_text(raw: bytes) -> tuple[str, bool]:
     try:
         return raw.decode("utf-8-sig"), had_bom
     except UnicodeDecodeError as exc:
-        raise ValueError(f"存档不是 UTF-8 文本，暂不支持: {exc}") from exc
+        raise ValueError(t("存档不是 UTF-8 文本，暂不支持: {exc}", exc=exc)) from exc
 
 
 def _encode_text(text: str, had_bom: bool) -> bytes:
@@ -263,7 +265,7 @@ def read_save(game_dir, save_id: str, home=None) -> dict:
     try:
         return _build_detail(path, root)
     except (OSError, ValueError) as exc:
-        raise ValueError(f"读取存档失败: {exc}") from exc
+        raise ValueError(t("读取存档失败: {exc}", exc=exc)) from exc
 
 
 def update_save(game_dir, save_id: str, updates: dict, home=None) -> dict:
@@ -290,10 +292,10 @@ def restore_save(game_dir, save_id: str, backup: str | None = None, home=None) -
     path, root = _resolve_file(game_dir, save_id, home=home)
     backups = _list_backups_for(path)
     if not backups:
-        raise ValueError(f"没有可用于 {path.name} 的备份")
+        raise ValueError(t("没有可用于 {name} 的备份", name=path.name))
     if backup:
         if backup not in backups:
-            raise ValueError(f"备份不存在: {backup}")
+            raise ValueError(t("备份不存在: {backup}", backup=backup))
         chosen = backup
     else:
         chosen = backups[0]

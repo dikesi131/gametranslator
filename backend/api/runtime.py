@@ -10,6 +10,8 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel
 
+from backend.i18n import t
+
 from .. import db
 from ..engines.rpgmaker import coverage, hendrix
 
@@ -38,9 +40,9 @@ class UninstallReq(BaseModel):
 def _project(pid):
     p = db.query_one("SELECT * FROM projects WHERE id=?", (pid,))
     if not p:
-        raise HTTPException(404, "项目不存在")
+        raise HTTPException(404, t("项目不存在"))
     if not str(p.get("engine", "")).startswith("rpgmaker-"):
-        raise HTTPException(400, "运行时汉化仅支持 RPG Maker MV/MZ 项目")
+        raise HTTPException(400, t("运行时汉化仅支持 RPG Maker MV/MZ 项目"))
     return p
 
 
@@ -134,9 +136,9 @@ def runtime_install(pid: int, req: InstallReq):
     installer = hendrix.find_installer(settings)
     plugin = hendrix.find_plugin(settings)
     if installer is None:
-        raise HTTPException(400, "找不到 RPG Maker 工具安装器，请在设置中填写路径")
+        raise HTTPException(400, t("找不到 RPG Maker 工具安装器，请在设置中填写路径"))
     if plugin is None:
-        raise HTTPException(400, "找不到 Hendrix_Localization.js，请在设置中填写本机插件路径")
+        raise HTTPException(400, t("找不到 Hendrix_Localization.js，请在设置中填写本机插件路径"))
 
     csv_result = None
     csv_error = ""
@@ -181,7 +183,7 @@ def runtime_check(pid: int):
     settings = db.get_settings()
     installer = hendrix.find_installer(settings)
     if installer is None:
-        raise HTTPException(400, "找不到 RPG Maker 工具安装器，请在设置中填写路径")
+        raise HTTPException(400, t("找不到 RPG Maker 工具安装器，请在设置中填写路径"))
     return hendrix.installer_status(installer, layout)
 
 
@@ -192,7 +194,7 @@ def runtime_uninstall(pid: int, req: UninstallReq):
     settings = db.get_settings()
     installer = hendrix.find_installer(settings)
     if installer is None:
-        raise HTTPException(400, "找不到 RPG Maker 工具安装器，请在设置中填写路径")
+        raise HTTPException(400, t("找不到 RPG Maker 工具安装器，请在设置中填写路径"))
     result = hendrix.installer_uninstall(
         installer, layout, dry_run=req.dry_run, restore_config=req.restore_config
     )

@@ -1,5 +1,7 @@
 """引擎适配器注册表。"""
 
+from backend.i18n import t
+
 from .base import EngineAdapter
 from .godot.adapter import GodotAdapter
 from .pgmmv.adapter import PgmmvAdapter
@@ -23,7 +25,7 @@ def get_adapter(engine_id):
     for cls in ADAPTERS:
         if engine_id in cls.ids:
             return cls()
-    raise ValueError(f"未知引擎: {engine_id}")
+    raise ValueError(t("未知引擎: {engine_id}", engine_id=engine_id))
 
 
 __all__ = ["ADAPTERS", "EngineAdapter", "detect_engine", "get_adapter"]

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import struct
 
+from backend.i18n import t
+
 _BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/="
 _BASE64_REVERSE = {ch: idx for idx, ch in enumerate(_BASE64_ALPHABET)}
 
@@ -144,7 +146,7 @@ def decompress_from_base64(data: str) -> str:
     for ch in data:
         val = _BASE64_REVERSE.get(ch)
         if val is None:
-            raise ValueError(f"非法 Base64 字符: {ch!r}")
+            raise ValueError(t("非法 Base64 字符: {ch!r}", ch=ch))
         values.append(val)
     return _from_utf16_units(_decompress(length, 32, values))
 
@@ -182,7 +184,7 @@ def _decompress(length: int, reset_value: int, values: list[int]):
     elif next_code == 2:
         return ()
     else:
-        raise ValueError("LZString 数据头非法")
+        raise ValueError(t("LZString 数据头非法"))
 
     dictionary[3] = c
     w = c
@@ -190,7 +192,7 @@ def _decompress(length: int, reset_value: int, values: list[int]):
 
     while True:
         if data_index > length:
-            raise ValueError("LZString 数据被截断")
+            raise ValueError(t("LZString 数据被截断"))
         code = read_bits(num_bits)
         if code == 0:
             char = (read_bits(8),)
@@ -216,7 +218,7 @@ def _decompress(length: int, reset_value: int, values: list[int]):
         elif code == dict_size:
             entry = (*w, w[0])
         else:
-            raise ValueError("LZString 字典索引非法")
+            raise ValueError(t("LZString 字典索引非法"))
 
         result.append(entry)
         dictionary[dict_size] = (*w, entry[0])

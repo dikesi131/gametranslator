@@ -16,6 +16,8 @@ from typing import Annotated
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 
+from backend.i18n import t
+
 from .. import db
 
 router = APIRouter(prefix="/api/glossary", tags=["glossary"])
@@ -41,7 +43,7 @@ def list_glossary(project_id: int = 0):
 @router.post("")
 def upsert_glossary(item: GlossaryItem):
     if not item.term.strip():
-        raise HTTPException(400, "术语不能为空")
+        raise HTTPException(400, t("术语不能为空"))
     db.execute(
         """INSERT INTO glossary(project_id,term,translation,note) VALUES(?,?,?,?)
                   ON CONFLICT(project_id,term) DO UPDATE SET
@@ -54,7 +56,7 @@ def upsert_glossary(item: GlossaryItem):
 @router.put("/{gid}")
 def update_glossary(gid: int, item: GlossaryItem):
     if not db.query_one("SELECT id FROM glossary WHERE id=?", (gid,)):
-        raise HTTPException(404, "术语不存在")
+        raise HTTPException(404, t("术语不存在"))
     db.execute(
         "UPDATE glossary SET term=?, translation=?, note=? WHERE id=?",
         (item.term.strip(), item.translation, item.note, gid),
@@ -126,7 +128,7 @@ async def _read_items(file: UploadFile):
     try:
         raw = (await file.read()).decode("utf-8-sig")
     except UnicodeDecodeError as exc:
-        raise HTTPException(400, f"文件不是 UTF-8 编码（请另存为 UTF-8 后重试）: {exc}") from exc
+        raise HTTPException(400, t("文件不是 UTF-8 编码（请另存为 UTF-8 后重试）: {exc}", exc=exc)) from exc
     name = (file.filename or "").lower()
     try:
         if name.endswith(".csv"):
@@ -137,7 +139,7 @@ async def _read_items(file: UploadFile):
             return _parse_json_items(json.loads(raw))
         return _parse_csv_items(raw)
     except json.JSONDecodeError as exc:
-        raise HTTPException(400, f"JSON 解析失败: {exc}") from exc
+        raise HTTPException(400, t("JSON 解析失败: {exc}", exc=exc)) from exc
 
 
 def _plan_import(items, project_id):
@@ -235,9 +237,9 @@ async def import_glossary(
     try:
         res_map = json.loads(resolutions) if resolutions.strip() else {}
         if not isinstance(res_map, dict):
-            raise ValueError("resolutions 应为 {术语: 译文} 对象")
+            raise ValueError(t("resolutions 应为 {术语: 译文} 对象"))
     except (json.JSONDecodeError, ValueError) as exc:
-        raise HTTPException(400, f"resolutions 格式错误: {exc}") from exc
+        raise HTTPException(400, t("resolutions 格式错误: {exc}", exc=exc)) from exc
 
     plan = _plan_import(items, project_id)
     imported = updated = resolved = skipped = 0

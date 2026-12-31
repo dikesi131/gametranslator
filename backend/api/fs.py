@@ -10,6 +10,8 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 
+from backend.i18n import t
+
 router = APIRouter(prefix="/api/fs", tags=["fs"])
 
 # 隐藏目录/系统目录不展示
@@ -32,9 +34,9 @@ def _list_children(p: Path):
             key=lambda x: x.name.lower(),
         )
     except PermissionError as exc:
-        raise HTTPException(403, f"无权访问目录: {p}") from exc
+        raise HTTPException(403, t("无权访问目录: {p}", p=p)) from exc
     except OSError as exc:
-        raise HTTPException(400, f"读取目录失败: {exc}") from exc
+        raise HTTPException(400, t("读取目录失败: {exc}", exc=exc)) from exc
 
     return [
         {"name": c.name, "path": str(c), "game": _game_hint(c)}
@@ -63,7 +65,7 @@ def list_dirs(path: str = ""):
 
     p = Path(path)
     if not p.is_dir():
-        raise HTTPException(400, f"目录不存在: {path}")
+        raise HTTPException(400, t("目录不存在: {path}", path=path))
     return {
         "path": str(p),
         "parent": str(p.parent) if p.parent != p else "",

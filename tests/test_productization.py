@@ -312,7 +312,9 @@ def main():
             changed_path = game / changed_rel
             changed_path.write_bytes(after_game[changed_rel] + b"\n// external change")
             r_bad = c.post(f"/api/projects/{pid}/inject/operations/{res2['operation_id']}/rollback")
-            assert r_bad.status_code == 400, r_bad.text
+            # 冲突是 409：前端只按状态码分支决定是否弹强制确认，消息文本会被翻译不能当判据
+            assert r_bad.status_code == 409, r_bad.text
+            assert "已被修改" in r_bad.json()["detail"], r_bad.text
             rb = c.post(
                 f"/api/projects/{pid}/inject/operations/{res2['operation_id']}/rollback",
                 json={"force": True},

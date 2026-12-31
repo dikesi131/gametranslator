@@ -10,6 +10,8 @@ import re
 import shutil
 from pathlib import Path
 
+from backend.i18n import t
+
 from ..base import EngineAdapter
 from ..jsonpath import parse_path, pi, pk
 from ..tyrano import ks
@@ -83,7 +85,7 @@ class GodotAdapter(EngineAdapter):
     def extract(self, game_dir, options=None):
         pck_path = self.find_pck(game_dir)
         if pck_path is None:
-            raise RuntimeError(f"不是可识别的 Godot PCK 游戏目录: {game_dir}")
+            raise RuntimeError(t("不是可识别的 Godot PCK 游戏目录: {game_dir}", game_dir=game_dir))
         archive = pck.parse_pck(pck_path)
         entries = []
         ks_files = json_files = 0
@@ -133,7 +135,7 @@ class GodotAdapter(EngineAdapter):
     def inject(self, game_dir, entries, out_dir=None, mode="patch", options=None):
         pck_path = self.find_pck(game_dir)
         if pck_path is None:
-            raise RuntimeError(f"不是可识别的 Godot PCK 游戏目录: {game_dir}")
+            raise RuntimeError(t("不是可识别的 Godot PCK 游戏目录: {game_dir}", game_dir=game_dir))
         archive = pck.parse_pck(pck_path)
         root = Path(game_dir).resolve()
         out_root = Path(out_dir) if out_dir else root.parent / "translated" / root.name

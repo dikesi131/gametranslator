@@ -15,6 +15,8 @@ import os
 from pathlib import Path
 from types import SimpleNamespace
 
+from backend.i18n import t
+
 from ..base import EngineAdapter
 from ..jsonpath import parse_path, resolve, sort_key
 
@@ -45,12 +47,11 @@ def _load_extractor():
         script = _extractor_path()
         if not script.is_file():
             raise RuntimeError(
-                f"找不到提取脚本: {script}\n"
-                "可通过环境变量 GT_RMMV_EXTRACTOR 指定 rmmv_text_extractor.py 路径"
+                t("找不到提取脚本: {script}\n可通过环境变量 GT_RMMV_EXTRACTOR 指定 rmmv_text_extractor.py 路径", script=script)
             )
         spec = importlib.util.spec_from_file_location("rmmv_text_extractor", script)
         if spec is None or spec.loader is None:
-            raise RuntimeError(f"无法加载提取脚本: {script}")
+            raise RuntimeError(t("无法加载提取脚本: {script}", script=script))
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         _extractor_mod = mod
@@ -88,7 +89,7 @@ def _set_merged(lst, head_idx, kind, text):
     if not isinstance(head, dict) or head.get("code") != head_code:
         got = head.get("code") if isinstance(head, dict) else "?"
         raise ValueError(
-            f"指令[{head_idx}] 期望 code={head_code}，实际 {got}（游戏文件可能已变化，请重新提取）"
+            t("指令[{head_idx}] 期望 code={head_code}，实际 {got}（游戏文件可能已变化，请重新提取）", head_idx=head_idx, head_code=head_code, got=got)
         )
     lines = text.split("\n")
     j = head_idx + 1
@@ -138,7 +139,7 @@ def apply_entries_to_doc(doc, entries):
         t, v = tokens[-1]
         if e["kind"] in MERGED_KINDS:
             if t != "idx" or not isinstance(parent, list):
-                raise ValueError(f"{e['json_path']}: 多行文本定位错误（期望数组下标）")
+                raise ValueError(t("{json_path}: 多行文本定位错误（期望数组下标）", json_path=e['json_path']))
             _set_merged(parent, v, e["kind"], text)
         else:
             parent[v] = text
@@ -179,7 +180,7 @@ class RpgMakerMvMzAdapter(EngineAdapter):
         mod = _load_extractor()
         data = find_data_dir(game_dir)
         if data is None:
-            raise RuntimeError(f"未找到 MV/MZ 数据目录（应含 System.json）: {game_dir}")
+            raise RuntimeError(t("未找到 MV/MZ 数据目录（应含 System.json）: {game_dir}", game_dir=game_dir))
         opts = SimpleNamespace(**{**DEFAULT_OPTS, **(options or {})})
         rows = mod.TextExtractor(data, opts, None).run()
         entries = [
@@ -204,7 +205,7 @@ class RpgMakerMvMzAdapter(EngineAdapter):
     def inject(self, game_dir, entries, out_dir=None, mode="patch", options=None):
         data_dir = find_data_dir(game_dir)
         if data_dir is None:
-            raise RuntimeError(f"未找到 MV/MZ 数据目录: {game_dir}")
+            raise RuntimeError(t("未找到 MV/MZ 数据目录: {game_dir}", game_dir=game_dir))
         by_file = {}
         for e in entries:
             tr = (e.get("translation") or "").strip()

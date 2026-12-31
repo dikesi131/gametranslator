@@ -17,6 +17,8 @@ from collections import defaultdict
 
 import httpx
 
+from backend.i18n import t
+
 BING_URL = "https://edge.microsoft.com/translate/translatetext"
 GOOGLE_URL = "https://translate.googleapis.com/translate_a/single"
 MYMEMORY_URL = "https://api.mymemory.translated.net/get"
@@ -121,10 +123,10 @@ def restore_placeholders(text, tokens):
     for i, token in enumerate(tokens):
         marker = f"{{{{GTPH{i}}}}}"
         if marker not in text:
-            raise ValueError("译文丢失占位符")
+            raise ValueError(t("译文丢失占位符"))
         text = text.replace(marker, token)
     if "{{GTPH" in text:
-        raise ValueError("译文出现未知占位符")
+        raise ValueError(t("译文出现未知占位符"))
     return text
 
 
@@ -208,11 +210,11 @@ class BingFreeTranslator(FreeProvider):
                 resp.raise_for_status()
                 data = resp.json()
                 if not isinstance(data, list) or len(data) != len(part):
-                    raise ValueError("Bing 返回数量与输入不一致")
+                    raise ValueError(t("Bing 返回数量与输入不一致"))
                 for item in data:
                     translations = (item or {}).get("translations") or []
                     if not translations or not isinstance(translations[0].get("text"), str):
-                        raise ValueError("Bing 返回缺少 translations[0].text")
+                        raise ValueError(t("Bing 返回缺少 translations[0].text"))
                     out.append(translations[0]["text"])
         return out
 
@@ -238,14 +240,14 @@ class GoogleFreeTranslator(FreeProvider):
                 resp.raise_for_status()
                 data = resp.json()
                 if not isinstance(data, list) or not data or not isinstance(data[0], list):
-                    raise ValueError("Google 返回格式异常")
+                    raise ValueError(t("Google 返回格式异常"))
                 parts = [
                     seg[0]
                     for seg in data[0]
                     if isinstance(seg, list) and seg and isinstance(seg[0], str)
                 ]
                 if not parts:
-                    raise ValueError("Google 返回空译文")
+                    raise ValueError(t("Google 返回空译文"))
                 out.append("".join(parts))
         return out
 
@@ -268,12 +270,12 @@ class MyMemoryFreeTranslator(FreeProvider):
                 resp.raise_for_status()
                 data = resp.json()
                 if str(data.get("responseStatus")) != "200":
-                    raise ValueError(f"MyMemory 响应异常: {data.get('responseStatus')}")
+                    raise ValueError(t("MyMemory 响应异常: {responseStatus}", responseStatus=data.get('responseStatus')))
                 translated = html.unescape(
                     str((data.get("responseData") or {}).get("translatedText") or "")
                 )
                 if not translated or "MYMEMORY WARNING" in translated.upper():
-                    raise ValueError("MyMemory 返回无效译文")
+                    raise ValueError(t("MyMemory 返回无效译文"))
                 out.append(translated)
         return out
 
@@ -324,7 +326,7 @@ class FallbackChain:
 
         raw = provider.translate_batch(expanded, src_lang, tgt_lang)
         if len(raw) != len(expanded):
-            raise ValueError(f"{provider.name} 返回数量与输入不一致")
+            raise ValueError(t("{name} 返回数量与输入不一致", name=provider.name))
 
         parts = defaultdict(list)
         broken = set()
@@ -367,7 +369,7 @@ class FallbackChain:
                 out = self._run_provider(provider, [(1, text)], src_lang, tgt_lang)
                 sample = out.get(1) or ""
                 ok = bool(sample) and not is_bad_translation(text, sample)
-                error = "" if ok else "返回空译文或疑似拒译"
+                error = "" if ok else t("返回空译文或疑似拒译")
             except Exception as exc:
                 ok = False
                 sample = ""

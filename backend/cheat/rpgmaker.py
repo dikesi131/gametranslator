@@ -15,6 +15,8 @@ import shutil
 import tempfile
 from pathlib import Path
 
+from backend.i18n import t
+
 from ..engines.rpgmaker import hendrix
 
 CHEAT_MARKER = "cheat/init/import.js"
@@ -43,16 +45,16 @@ def _read_version_json(path: Path) -> dict:
     try:
         data = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError) as exc:
-        raise ValueError(f"版本文件无法解析: {path} ({exc})") from exc
+        raise ValueError(t("版本文件无法解析: {path} ({exc})", path=path, exc=exc)) from exc
     if not isinstance(data, dict):
-        raise ValueError(f"版本文件格式错误: {path}")
+        raise ValueError(t("版本文件格式错误: {path}", path=path))
     return data
 
 
 def _package_info(package: Path, engine: str) -> dict:
     package = Path(package).expanduser().resolve()
     if not package.is_dir():
-        raise ValueError(f"Cheat UI 源包目录不存在: {package}")
+        raise ValueError(t("Cheat UI 源包目录不存在: {package}", package=package))
     engine_key = engine.upper()
     if engine_key == "MV":
         cheat_candidates = [package / "mv" / "www" / "cheat", package / "mv" / "cheat"]
@@ -67,19 +69,19 @@ def _package_info(package: Path, engine: str) -> dict:
             package / "cheat-version-description.json",
         ]
     else:
-        raise ValueError(f"不支持的 RPG Maker 引擎: {engine}")
+        raise ValueError(t("不支持的 RPG Maker 引擎: {engine}", engine=engine))
     cheat_dir = next((p for p in cheat_candidates if p.is_dir()), None)
     version_file = next((p for p in version_candidates if p.is_file()), None)
     if cheat_dir is None or version_file is None:
         raise ValueError(
-            f"{package} 不包含 {engine_key} 版 Cheat UI（期望 mv/www/cheat 或 mz/cheat）"
+            t("{package} 不包含 {engine_key} 版 Cheat UI（期望 mv/www/cheat 或 mz/cheat）", package=package, engine_key=engine_key)
         )
     if not (cheat_dir / "init" / "import.js").is_file():
-        raise ValueError(f"Cheat UI 包缺少 init/import.js: {cheat_dir}")
+        raise ValueError(t("Cheat UI 包缺少 init/import.js: {cheat_dir}", cheat_dir=cheat_dir))
     info = _read_version_json(version_file)
     version = str(info.get("version") or "").strip()
     if not version:
-        raise ValueError(f"Cheat UI 版本文件缺少 version: {version_file}")
+        raise ValueError(t("Cheat UI 版本文件缺少 version: {version_file}", version_file=version_file))
     return {
         "package_dir": package,
         "cheat_dir": cheat_dir,
@@ -99,12 +101,12 @@ def _package_info(package: Path, engine: str) -> dict:
 def _bundled_package_info(engine: str) -> dict:
     engine_key = engine.upper()
     if engine_key not in ("MV", "MZ"):
-        raise ValueError(f"不支持的 RPG Maker 引擎: {engine}")
+        raise ValueError(t("不支持的 RPG Maker 引擎: {engine}", engine=engine))
     if not (BUNDLED_CHEAT_DIR / "init" / "import.js").is_file():
-        raise ValueError(f"内置增强版 Cheat UI 资产缺失: {BUNDLED_CHEAT_DIR}")
+        raise ValueError(t("内置增强版 Cheat UI 资产缺失: {BUNDLED_CHEAT_DIR}", BUNDLED_CHEAT_DIR=BUNDLED_CHEAT_DIR))
     version_file = BUNDLED_DIR / f"version-{engine_key.lower()}.json.tmpl"
     if not version_file.is_file():
-        raise ValueError(f"内置增强版版本模板缺失: {version_file}")
+        raise ValueError(t("内置增强版版本模板缺失: {version_file}", version_file=version_file))
     info = _read_version_json(version_file)
     version = str(info.get("version") or UPSTREAM_VERSION)
     return {
@@ -300,7 +302,7 @@ def cheat_status(game_dir, settings) -> dict:
 def _require_installer(settings):
     installer = hendrix.find_installer(settings)
     if installer is None:
-        raise ValueError("找不到 RPG Maker 工具安装器，请在设置中填写路径")
+        raise ValueError(t("找不到 RPG Maker 工具安装器，请在设置中填写路径"))
     return installer
 
 

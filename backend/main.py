@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, db, local_auth, paths
+from . import __version__, db, i18n, local_auth, paths
 from .api import (
     bootstrap,
     cheat,
@@ -27,6 +27,7 @@ from .api import (
     translate,
 )
 from .api import settings as settings_api
+from .i18n import t
 
 
 @asynccontextmanager
@@ -65,25 +66,30 @@ app.add_middleware(
         "http://localhost:8765",
     ],
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "X-GT-Token"],
+    allow_headers=["Content-Type", "X-GT-Token", "X-GT-Locale", "Accept-Language"],
 )
 
 
 @app.middleware("http")
 async def local_guard(request: Request, call_next):
     """只允许本机 Host，并校验本地启动 token（/api/health 除外）。"""
-    host = (urlsplit("//" + request.headers.get("host", "")).hostname or "").lower()
-    if host not in {"127.0.0.1", "localhost", "::1"}:
-        return JSONResponse({"detail": "拒绝非本机 Host 访问"}, status_code=400)
-    if (
-        local_auth.auth_enabled()
-        and request.url.path.startswith("/api/")
-        and request.url.path != "/api/health"
-    ):
-        token = request.headers.get("x-gt-token") or ""
-        if not local_auth.token_matches(token):
-            return JSONResponse({"detail": "缺少或无效的本地访问令牌"}, status_code=401)
-    return await call_next(request)
+    # 先定语言：早退的 400/401 也要按请求语言返回；contextvar 会随 anyio 线程池传到同步路由
+    locale_token = i18n.set_locale(request.headers.get("x-gt-locale"))
+    try:
+        host = (urlsplit("//" + request.headers.get("host", "")).hostname or "").lower()
+        if host not in {"127.0.0.1", "localhost", "::1"}:
+            return JSONResponse({"detail": t("拒绝非本机 Host 访问")}, status_code=400)
+        if (
+            local_auth.auth_enabled()
+            and request.url.path.startswith("/api/")
+            and request.url.path != "/api/health"
+        ):
+            token = request.headers.get("x-gt-token") or ""
+            if not local_auth.token_matches(token):
+                return JSONResponse({"detail": t("缺少或无效的本地访问令牌")}, status_code=401)
+        return await call_next(request)
+    finally:
+        i18n.reset_locale(locale_token)
 
 
 app.include_router(projects.router)

@@ -13,6 +13,8 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from backend.i18n import t
+
 MAGIC = b"GDPC"
 HEADER_SIZE = 0x70
 ALIGN = 16
@@ -56,12 +58,12 @@ class PckArchive:
         if isinstance(path_or_entry, str):
             entry = self.find(path_or_entry)
             if entry is None:
-                raise PckError(f"PCK 中不存在文件: {path_or_entry}")
+                raise PckError(t("PCK 中不存在文件: {path_or_entry}", path_or_entry=path_or_entry))
         with self.path.open("rb") as f:
             f.seek(self.file_base + entry.offset)
             data = f.read(entry.size)
         if len(data) != entry.size:
-            raise PckError(f"PCK 读取不完整: {entry.path}")
+            raise PckError(t("PCK 读取不完整: {path}", path=entry.path))
         return data
 
 
@@ -70,40 +72,40 @@ def parse_pck(path) -> PckArchive:
     with path.open("rb") as f:
         header = f.read(HEADER_SIZE)
         if len(header) < HEADER_SIZE or header[:4] != MAGIC:
-            raise PckError(f"不是 Godot PCK 文件: {path}")
+            raise PckError(t("不是 Godot PCK 文件: {path}", path=path))
         pack_version, v_major, v_minor, v_patch, flags = struct.unpack_from("<5I", header, 4)
         file_base, dir_offset = struct.unpack_from("<QQ", header, 0x18)
         if file_base < 0x28 or dir_offset < file_base:
-            raise PckError(f"不支持的 PCK 头布局: {path}")
+            raise PckError(t("不支持的 PCK 头布局: {path}", path=path))
         if flags & 1:
-            raise PckError(f"PCK 目录已加密，暂不支持: {path}")
+            raise PckError(t("PCK 目录已加密，暂不支持: {path}", path=path))
         f.seek(0)
         header = f.read(file_base)
         if len(header) != file_base:
-            raise PckError(f"PCK 头部不完整: {path}")
+            raise PckError(t("PCK 头部不完整: {path}", path=path))
         f.seek(dir_offset)
         count_raw = f.read(4)
         if len(count_raw) != 4:
-            raise PckError(f"PCK 目录损坏: {path}")
+            raise PckError(t("PCK 目录损坏: {path}", path=path))
         count = struct.unpack("<I", count_raw)[0]
         entries = []
         for _ in range(count):
             len_raw = f.read(4)
             if len(len_raw) != 4:
-                raise PckError(f"PCK 目录条目不完整: {path}")
+                raise PckError(t("PCK 目录条目不完整: {path}", path=path))
             plen = struct.unpack("<I", len_raw)[0]
             raw_path = f.read(plen)
             if len(raw_path) != plen:
-                raise PckError(f"PCK 路径读取失败: {path}")
+                raise PckError(t("PCK 路径读取失败: {path}", path=path))
             path_text = raw_path.split(b"\x00", 1)[0].decode("utf-8")
             rest = f.read(36)
             if len(rest) != 36:
-                raise PckError(f"PCK 条目元数据不完整: {path}")
+                raise PckError(t("PCK 条目元数据不完整: {path}", path=path))
             offset, size = struct.unpack_from("<QQ", rest, 0)
             md5 = rest[16:32]
             eflags = struct.unpack_from("<I", rest, 32)[0]
             if eflags & 1:
-                raise PckError(f"PCK 文件已加密，暂不支持: {path_text}")
+                raise PckError(t("PCK 文件已加密，暂不支持: {path_text}", path_text=path_text))
             entries.append(PckEntry(path_text, offset, size, md5, eflags))
     return PckArchive(
         path=path,
@@ -148,7 +150,7 @@ def repack_pck(archive: PckArchive, dest, replacements):
     known = {e.path for e in archive.entries}
     missing = sorted(set(replacements) - known)
     if missing:
-        raise PckError(f"PCK 中不存在待替换文件: {missing[:5]}")
+        raise PckError(t("PCK 中不存在待替换文件: {missing}", missing=missing[:5]))
 
     dest.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(prefix=dest.name + ".", suffix=".tmp", dir=dest.parent)
@@ -179,7 +181,7 @@ def repack_pck(archive: PckArchive, dest, replacements):
                     while remain > 0:
                         chunk = src.read(min(1024 * 1024, remain))
                         if not chunk:
-                            raise PckError(f"源 PCK 读取失败: {entry.path}")
+                            raise PckError(t("源 PCK 读取失败: {path}", path=entry.path))
                         out.write(chunk)
                         digest.update(chunk)
                         remain -= len(chunk)

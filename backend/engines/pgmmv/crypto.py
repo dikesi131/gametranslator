@@ -13,6 +13,8 @@ import base64
 import json
 from pathlib import Path
 
+from backend.i18n import t
+
 try:
     from pgmdec import decrypt_key as _decrypt_key
     from pgmdec import decrypt_resource_bytes as _decrypt_resource_bytes
@@ -44,7 +46,7 @@ def load_resource_key(info_json: Path) -> bytes:
     info = json.loads(Path(info_json).read_text(encoding="utf-8"))
     enc_key = info.get("key")
     if not enc_key:
-        raise RuntimeError(f"info.json 缺少 key 字段: {info_json}")
+        raise RuntimeError(t("info.json 缺少 key 字段: {info_json}", info_json=info_json))
     return _decrypt_key(base64.b64decode(enc_key))
 
 

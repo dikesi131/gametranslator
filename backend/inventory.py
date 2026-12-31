@@ -5,6 +5,8 @@ import json
 import re
 from pathlib import Path
 
+from backend.i18n import t
+
 from . import db
 from .engines import detect_engine, get_adapter
 from .engines.godot.adapter import GodotAdapter
@@ -17,32 +19,32 @@ PATCH_README_HINTS = ("简体中文补丁", "中文化补丁", "Chinese Localiza
 def _suggestion(status, engine=""):
     if engine == "godot":
         if status == "zh_builtin":
-            return "已是中文，可校对/导出 PCK 内 Tyrano .ks 与 JSON"
+            return t("已是中文，可校对/导出 PCK 内 Tyrano .ks 与 JSON")
         if status in ("untranslated", "partial"):
-            return "可翻译：提取 Godot PCK 内 Tyrano .ks / JSON"
+            return t("可翻译：提取 Godot PCK 内 Tyrano .ks / JSON")
         if status == "unsupported":
-            return "PCK 加密/格式暂不支持，可尝试 GDRE Tools / GodotPckTool"
+            return t("PCK 加密/格式暂不支持，可尝试 GDRE Tools / GodotPckTool")
     if status == "zh_builtin":
         if engine.startswith("unity-"):
-            return "已内置中文，可在游戏中切换语言/校对语言表"
-        return "已是中文，可抽查残留日文"
+            return t("已内置中文，可在游戏中切换语言/校对语言表")
+        return t("已是中文，可抽查残留日文")
     if status == "zh_patch":
-        return "已有中文补丁，无需重新翻译"
+        return t("已有中文补丁，无需重新翻译")
     if status == "runtime_csv":
-        return "检查 CSV 覆盖率，补翻未覆盖条目"
+        return t("检查 CSV 覆盖率，补翻未覆盖条目")
     if status == "mtool_ready":
-        return "导入 MTool 翻译文件后合并 CSV"
+        return t("导入 MTool 翻译文件后合并 CSV")
     if status == "partial":
-        return "抽查剩余日文并补翻"
+        return t("抽查剩余日文并补翻")
     if status == "untranslated":
         if engine.startswith("unity-mono"):
-            return "可翻译：Unity 静态方案（等长/字体/AutoTranslator）"
+            return t("可翻译：Unity 静态方案（等长/字体/AutoTranslator）")
         if engine.startswith("unity-il2cpp"):
-            return "可配置 Il2CppDumper 静态提取；或走 BepInEx 6 + AutoTranslator 运行时方案"
-        return "可翻译：提取文本后机翻/人工校对"
+            return t("可配置 Il2CppDumper 静态提取；或走 BepInEx 6 + AutoTranslator 运行时方案")
+        return t("可翻译：提取文本后机翻/人工校对")
     if status == "unsupported":
-        return "暂不支持该结构，需单独适配或外部工具处理"
-    return "无需处理"
+        return t("暂不支持该结构，需单独适配或外部工具处理")
+    return t("无需处理")
 
 
 def _rel_files(game: Path, rels):
@@ -128,15 +130,28 @@ def _rpgmaker_status(game: Path, engine_id: str):
 
     evidence = []
     if layout.csv_path.is_file():
-        evidence.append(f"{layout.csv_path.relative_to(game)}:{csv_rows}行/{csv_translated}译")
+        evidence.append(
+            t(
+                "{csv_path}:{csv_rows}行/{csv_translated}译",
+                csv_path=layout.csv_path.relative_to(game),
+                csv_rows=csv_rows,
+                csv_translated=csv_translated,
+            )
+        )
     if mtool:
-        evidence.append(f"{mtool['path']}:{mtool['entries']}条")
+        evidence.append(t("{path}:{entries}条", path=mtool["path"], entries=mtool["entries"]))
     if hendrix_installed:
-        evidence.append("Hendrix已安装")
+        evidence.append(t("Hendrix已安装"))
     if cheat:
-        evidence.append(f"CheatUI已安装 v{cheat_version}" if cheat_version else "CheatUI已安装")
+        evidence.append(
+            t("CheatUI已安装 v{cheat_version}", cheat_version=cheat_version)
+            if cheat_version
+            else t("CheatUI已安装")
+        )
     if total:
-        evidence.append(f"提取{total}条/含假名{kana_entries}条")
+        evidence.append(
+            t("提取{total}条/含假名{kana_entries}条", total=total, kana_entries=kana_entries)
+        )
 
     return {
         "engine": engine_id,
@@ -209,7 +224,7 @@ def _unity_status(game: Path, engine_id: str):
         evidence = [str(streaming.relative_to(game))]
     elif zh_patch:
         status = "zh_patch"
-        evidence = ["检测到中文补丁/字体插件或中文说明"]
+        evidence = [t("检测到中文补丁/字体插件或中文说明")]
         if plugin_readme:
             evidence.append(plugin_readme)
         if engine_id == "unity-il2cpp":
@@ -218,7 +233,7 @@ def _unity_status(game: Path, engine_id: str):
         status = "untranslated"
         evidence = []
     if (game / "BepInEx").is_dir():
-        evidence.append("BepInEx已安装")
+        evidence.append(t("BepInEx已安装"))
     return {
         "engine": engine_id,
         "game_title": "",
@@ -259,9 +274,16 @@ def _godot_status(game: Path, engine_id: str):
     if pck_path:
         evidence.append(f"PCK:{pck_path.name}")
     if meta:
-        evidence.append(f"ks={meta.get('ks_files', 0)}条/提取{total}条/含假名{kana_entries}条")
+        evidence.append(
+            t(
+                "ks={ks_files}条/提取{total}条/含假名{kana_entries}条",
+                ks_files=meta.get("ks_files", 0),
+                total=total,
+                kana_entries=kana_entries,
+            )
+        )
     if extract_error:
-        evidence.append(f"提取失败:{extract_error[:120]}")
+        evidence.append(t("提取失败:{extract_error}", extract_error=extract_error[:120]))
     return {
         "engine": engine_id,
         "game_title": (meta or {}).get("game_title", ""),
@@ -371,7 +393,7 @@ def scan_one(path: Path, project_map=None):
 def scan_root(root):
     root_path = Path(root).expanduser().resolve()
     if not root_path.is_dir():
-        raise ValueError(f"目录不存在: {root_path}")
+        raise ValueError(t("目录不存在: {root_path}", root_path=root_path))
     project_map = {}
     for row in db.query("SELECT id, game_dir FROM projects"):
         try:
@@ -398,7 +420,7 @@ def scan_root(root):
                     "mtool": None,
                     "candidates": [],
                     "project_id": project_map.get(str(child.resolve())),
-                    "suggestion": "扫描失败，请检查目录权限/格式",
+                    "suggestion": t("扫描失败，请检查目录权限/格式"),
                 }
             )
     return {"root": str(root_path), "entries": entries}

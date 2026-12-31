@@ -5,6 +5,8 @@ import io
 import json
 from pathlib import Path
 
+from backend.i18n import t
+
 from . import db
 from .engines.rpgmaker import hendrix
 
@@ -16,7 +18,7 @@ def normalize_newlines(text):
 def parse_mtool_json(text):
     data = json.loads(text)
     if not isinstance(data, dict):
-        raise ValueError('MTool 翻译文件应为 {"原文": "译文"} 对象')
+        raise ValueError(t("MTool 翻译文件应为 {\"原文\": \"译文\"} 对象"))
     total = len(data)
     pairs = {}
     skipped = 0
@@ -37,7 +39,7 @@ def parse_game_messages_csv(text):
     source_col = "Original" if "Original" in header else ("jp" if "jp" in header else None)
     target_col = next((c for c in ("zh_TW", "zh_CN", "zh", "en") if c in header), None)
     if not source_col or not target_col:
-        raise ValueError(f"无法识别 CSV 列（需要 Original/jp + zh_TW 等）: {header}")
+        raise ValueError(t("无法识别 CSV 列（需要 Original/jp + zh_TW 等）: {header}", header=header))
     pairs = {}
     total = 0
     for row in reader:
@@ -85,7 +87,7 @@ def parse_file(filename, data):
         kind = "tsv"
         pairs, stats = parse_tsv(text)
     else:
-        raise ValueError(f"不支持的文件类型: {filename}")
+        raise ValueError(t("不支持的文件类型: {filename}", filename=filename))
     return kind, pairs, stats
 
 
@@ -169,11 +171,11 @@ def apply_to_db(pid, pairs, overwrite=False, dry_run=False):
 
 def apply_to_csv(project, pairs, lang_column="zh_TW", dry_run=False):
     if not str(project.get("engine", "")).startswith("rpgmaker-"):
-        raise ValueError("合并到 game_messages.csv 仅支持 RPG Maker MV/MZ 项目")
+        raise ValueError(t("合并到 game_messages.csv 仅支持 RPG Maker MV/MZ 项目"))
     layout = hendrix.detect_layout(project["game_dir"])
     rows = [{"source": k, "translation": v} for k, v in pairs.items()]
     if not rows:
-        raise ValueError("没有可写入的译文")
+        raise ValueError(t("没有可写入的译文"))
     return hendrix.sync_csv(layout, rows, lang_column=lang_column, dry_run=dry_run)
 
 
@@ -220,7 +222,7 @@ def resolve_candidate(project, rel_path):
     p = p if p.is_absolute() else game / p
     p = p.resolve()
     if not p.is_relative_to(game):
-        raise ValueError("只能读取游戏目录内的文件")
+        raise ValueError(t("只能读取游戏目录内的文件"))
     if not p.is_file():
-        raise ValueError(f"文件不存在: {rel_path}")
+        raise ValueError(t("文件不存在: {rel_path}", rel_path=rel_path))
     return p

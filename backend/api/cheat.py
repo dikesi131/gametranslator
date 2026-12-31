@@ -3,6 +3,8 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from backend.i18n import t
+
 from .. import db
 from ..cheat import rpgmaker as cheat_rpgmaker
 from ..cheat import save as cheat_save
@@ -41,18 +43,18 @@ class NumericEditReq(BaseModel):
 def _project(pid: int):
     p = db.query_one("SELECT * FROM projects WHERE id=?", (pid,))
     if not p:
-        raise HTTPException(404, "项目不存在")
+        raise HTTPException(404, t("项目不存在"))
     if not str(p.get("engine", "")).startswith("rpgmaker-"):
-        raise HTTPException(400, "作弊功能当前仅支持 RPG Maker MV/MZ 项目")
+        raise HTTPException(400, t("作弊功能当前仅支持 RPG Maker MV/MZ 项目"))
     return p
 
 
 def _unity_project(pid: int):
     p = db.query_one("SELECT * FROM projects WHERE id=?", (pid,))
     if not p:
-        raise HTTPException(404, "项目不存在")
+        raise HTTPException(404, t("项目不存在"))
     if not str(p.get("engine", "")).startswith("unity-"):
-        raise HTTPException(400, "存档数值编辑当前仅支持 Unity 项目")
+        raise HTTPException(400, t("存档数值编辑当前仅支持 Unity 项目"))
     return p
 
 

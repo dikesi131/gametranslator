@@ -6,6 +6,8 @@ import re
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from backend.i18n import t
+
 from .. import db
 
 router = APIRouter(prefix="/api", tags=["entries"])
@@ -63,7 +65,7 @@ def list_entries(
 def locate_entry(pid: int, eid: int, size: int = 100):
     row = db.query_one("SELECT id FROM entries WHERE id=? AND project_id=?", (eid, pid))
     if not row:
-        raise HTTPException(404, "条目不存在")
+        raise HTTPException(404, t("条目不存在"))
     size = max(1, min(int(size or 100), 1000))
     before = db.query_one(
         "SELECT COUNT(*) AS c FROM entries WHERE project_id=? AND id<=?", (pid, eid)
@@ -122,7 +124,7 @@ def _entry_public(row: dict) -> dict:
 def entry_context(pid: int, eid: int, radius: int = 2):
     row = db.query_one("SELECT * FROM entries WHERE id=? AND project_id=?", (eid, pid))
     if not row:
-        raise HTTPException(404, "条目不存在")
+        raise HTTPException(404, t("条目不存在"))
     radius = max(1, min(int(radius or 2), 10))
     file = row["file"]
     before = db.query(
@@ -147,7 +149,7 @@ def entry_context(pid: int, eid: int, radius: int = 2):
 def entry_suggestions(pid: int, eid: int):
     row = db.query_one("SELECT * FROM entries WHERE id=? AND project_id=?", (eid, pid))
     if not row:
-        raise HTTPException(404, "条目不存在")
+        raise HTTPException(404, t("条目不存在"))
     source = str(row["source"] or "")
     glossary = []
     for term in db.glossary_for(pid):
@@ -199,21 +201,21 @@ def _replace_filter(pid: int, req: ReplaceReq) -> tuple[str, list]:
 
 def _compile_replace(req: ReplaceReq):
     if not req.query:
-        raise HTTPException(400, "查找内容不能为空")
+        raise HTTPException(400, t("查找内容不能为空"))
     if req.field not in ("translation", "source"):
-        raise HTTPException(400, "field 只能是 translation 或 source")
+        raise HTTPException(400, t("field 只能是 translation 或 source"))
     if req.use_regex:
         flags = 0 if req.case_sensitive else re.IGNORECASE
         try:
             pattern = re.compile(req.query, flags)
         except re.error as exc:
-            raise HTTPException(400, f"正则表达式错误: {exc}") from exc
+            raise HTTPException(400, t("正则表达式错误: {exc}", exc=exc)) from exc
 
         def apply_regex(text):
             try:
                 new, n = pattern.subn(req.replacement, text)
             except re.error as exc:
-                raise HTTPException(400, f"替换表达式错误: {exc}") from exc
+                raise HTTPException(400, t("替换表达式错误: {exc}", exc=exc)) from exc
             return new if n else None
 
         return apply_regex
@@ -253,7 +255,7 @@ def _replace_scan(pid: int, req: ReplaceReq, apply_func, limit: int | None = Non
 @router.post("/projects/{pid}/replace/preview")
 def replace_preview(pid: int, req: ReplaceReq):
     if not db.query_one("SELECT id FROM projects WHERE id=?", (pid,)):
-        raise HTTPException(404, "项目不存在")
+        raise HTTPException(404, t("项目不存在"))
     apply_func = _compile_replace(req)
     # 先完整计数，避免 limit 影响预览数量
     matches = _replace_scan(pid, req, apply_func, limit=None)
@@ -276,13 +278,13 @@ def replace_preview(pid: int, req: ReplaceReq):
 @router.post("/projects/{pid}/replace")
 def replace_apply(pid: int, req: ReplaceReq):
     if not db.query_one("SELECT id FROM projects WHERE id=?", (pid,)):
-        raise HTTPException(404, "项目不存在")
+        raise HTTPException(404, t("项目不存在"))
     apply_func = _compile_replace(req)
     matches = _replace_scan(pid, req, apply_func, limit=None)
     if req.expected_count is not None and int(req.expected_count) != len(matches):
         raise HTTPException(
             409,
-            f"匹配数量已变化（预览 {req.expected_count}，当前 {len(matches)}），请重新预览",
+            t("匹配数量已变化（预览 {expected_count}，当前 {matches}），请重新预览", expected_count=req.expected_count, matches=len(matches)),
         )
     if not matches:
         return {"updated": 0, "count": 0}
@@ -310,7 +312,7 @@ def replace_apply(pid: int, req: ReplaceReq):
 def patch_entry(eid: int, req: EntryPatch):
     row = db.query_one("SELECT * FROM entries WHERE id=?", (eid,))
     if not row:
-        raise HTTPException(404, "条目不存在")
+        raise HTTPException(404, t("条目不存在"))
     translation = row["translation"] if req.translation is None else req.translation
     status = req.status
     if status is None:
@@ -319,7 +321,7 @@ def patch_entry(eid: int, req: EntryPatch):
         else:
             status = row["status"]
     if status not in VALID_STATUS:
-        raise HTTPException(400, f"非法状态: {status}")
+        raise HTTPException(400, t("非法状态: {status}", status=status))
     db.execute(
         "UPDATE entries SET translation=?, status=?, updated_at=? WHERE id=?",
         (translation, status, db.now(), eid),
@@ -339,7 +341,7 @@ class BulkStatusReq(BaseModel):
 @router.post("/entries/bulk-status")
 def bulk_status(req: BulkStatusReq):
     if req.status not in VALID_STATUS:
-        raise HTTPException(400, f"非法状态: {req.status}")
+        raise HTTPException(400, t("非法状态: {status}", status=req.status))
     if not req.ids:
         return {"updated": 0}
     updated = 0

@@ -16,6 +16,8 @@ import zlib
 from datetime import datetime
 from pathlib import Path
 
+from backend.i18n import t
+
 from ..engines.rpgmaker import hendrix
 from . import lzstring
 
@@ -34,7 +36,7 @@ def _save_dir(layout) -> Path:
 
 def _slot_path(layout, slot: str) -> Path:
     if not SLOT_RE.match(str(slot or "")):
-        raise ValueError(f"非法存档槽位: {slot}")
+        raise ValueError(t("非法存档槽位: {slot}", slot=slot))
     return _save_dir(layout) / f"{slot}{SAVE_EXT[layout.engine]}"
 
 
@@ -54,7 +56,7 @@ def _mz_decompress(raw: bytes) -> tuple[str, str]:
         data = zlib.decompress(raw)
         return data.decode("utf-8"), "zlib_raw"
     except (zlib.error, UnicodeDecodeError) as exc:
-        raise ValueError(f"无法解析 MZ 存档（zlib/pako）: {exc}") from exc
+        raise ValueError(t("无法解析 MZ 存档（zlib/pako）: {exc}", exc=exc)) from exc
 
 
 def _mz_compress(text: str, codec: str) -> bytes:
@@ -70,18 +72,18 @@ def decode_save_bytes(raw: bytes, engine: str) -> tuple[dict, str]:
         try:
             text = lzstring.decompress_from_base64(raw.decode("utf-8-sig").strip())
         except (UnicodeDecodeError, ValueError) as exc:
-            raise ValueError(f"无法解析 MV 存档（LZString）: {exc}") from exc
+            raise ValueError(t("无法解析 MV 存档（LZString）: {exc}", exc=exc)) from exc
         codec = "lzbase64"
     elif engine == "MZ":
         text, codec = _mz_decompress(raw)
     else:
-        raise ValueError(f"不支持的存档引擎: {engine}")
+        raise ValueError(t("不支持的存档引擎: {engine}", engine=engine))
     try:
         obj = json.loads(text)
     except ValueError as exc:
-        raise ValueError(f"存档 JSON 解析失败: {exc}") from exc
+        raise ValueError(t("存档 JSON 解析失败: {exc}", exc=exc)) from exc
     if not isinstance(obj, dict):
-        raise ValueError("存档内容不是 JSON 对象")
+        raise ValueError(t("存档内容不是 JSON 对象"))
     return obj, codec
 
 
@@ -91,7 +93,7 @@ def encode_save(obj: dict, engine: str, codec: str) -> bytes:
         return lzstring.compress_to_base64(text).encode("utf-8")
     if engine == "MZ":
         return _mz_compress(text, codec)
-    raise ValueError(f"不支持的存档引擎: {engine}")
+    raise ValueError(t("不支持的存档引擎: {engine}", engine=engine))
 
 
 # ---------- JsonEx / 游戏数据辅助 ----------
@@ -316,7 +318,7 @@ def read_save(game_dir, slot: str) -> dict:
     layout = hendrix.detect_layout(game_dir)
     path = _slot_path(layout, slot)
     if not path.is_file():
-        raise ValueError(f"存档不存在: {path}")
+        raise ValueError(t("存档不存在: {path}", path=path))
     raw = path.read_bytes()
     obj, codec = decode_save_bytes(raw, layout.engine)
     catalog = _catalog(layout)
@@ -358,9 +360,9 @@ def read_save(game_dir, slot: str) -> dict:
 
 def _int_value(value, label: str, minimum: int, maximum: int) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
-        raise ValueError(f"{label} 必须是整数")
+        raise ValueError(t("{label} 必须是整数", label=label))
     if value < minimum or value > maximum:
-        raise ValueError(f"{label} 超出范围（{minimum}~{maximum}）: {value}")
+        raise ValueError(t("{label} 超出范围（{minimum}~{maximum}）: {value}", label=label, minimum=minimum, maximum=maximum, value=value))
     return value
 
 
@@ -370,19 +372,19 @@ def _apply_inventory(layout, obj: dict, kind: str, updates: dict) -> None:
     valid_ids = _catalog_ids(layout, kind)
     party = obj.get("party")
     if not isinstance(party, dict):
-        raise ValueError("存档缺少 party 数据")
+        raise ValueError(t("存档缺少 party 数据"))
     mapping = party.get(key)
     if not isinstance(mapping, dict):
         mapping = {}
         party[key] = mapping
     for raw_id, raw_count in updates.items():
         if not str(raw_id).isdigit():
-            raise ValueError(f"非法{label} ID: {raw_id}")
+            raise ValueError(t("非法{label} ID: {raw_id}", label=label, raw_id=raw_id))
         item_id = int(raw_id)
         if item_id <= 0:
-            raise ValueError(f"非法{label} ID: {raw_id}")
+            raise ValueError(t("非法{label} ID: {raw_id}", label=label, raw_id=raw_id))
         if valid_ids is not None and item_id not in valid_ids:
-            raise ValueError(f"未知{label} ID: {item_id}")
+            raise ValueError(t("未知{label} ID: {item_id}", label=label, item_id=item_id))
         count = _int_value(raw_count, f"{label}数量", 0, MAX_ITEM_COUNT)
         if count == 0:
             mapping.pop(str(item_id), None)
@@ -396,13 +398,13 @@ def _apply_named_values(obj: dict, key: str, updates: dict) -> None:
     pending = []
     for raw_id, value in updates.items():
         if not str(raw_id).isdigit():
-            raise ValueError(f"非法{label} ID: {raw_id}")
+            raise ValueError(t("非法{label} ID: {raw_id}", label=label, raw_id=raw_id))
         idx = int(raw_id)
         if idx <= 0 or idx > MAX_INDEX:
-            raise ValueError(f"非法{label} ID: {raw_id}")
+            raise ValueError(t("非法{label} ID: {raw_id}", label=label, raw_id=raw_id))
         if key == "switches":
             if not isinstance(value, bool):
-                raise ValueError(f"开关 #{idx} 必须是布尔值")
+                raise ValueError(t("开关 #{idx} 必须是布尔值", idx=idx))
             pending.append((idx, value))
         else:
             val = _int_value(value, f"变量 #{idx}", -MAX_VARIABLE, MAX_VARIABLE)
@@ -419,23 +421,23 @@ def apply_patch(layout, obj: dict, patch: dict) -> None:
     if "gold" in patch and patch["gold"] is not None:
         party = obj.get("party")
         if not isinstance(party, dict):
-            raise ValueError("存档缺少 party 数据")
+            raise ValueError(t("存档缺少 party 数据"))
         party["_gold"] = _int_value(patch["gold"], "金钱", 0, MAX_GOLD)
     for kind in ("items", "weapons", "armors"):
         updates = patch.get(kind)
         if updates is not None:
             if not isinstance(updates, dict):
-                raise ValueError(f"{kind} 必须是 {{id: 数量}} 映射")
+                raise ValueError(t("{kind} 必须是 {{id: 数量}} 映射", kind=kind))
             _apply_inventory(layout, obj, kind, updates)
     switches = patch.get("switches")
     if switches is not None:
         if not isinstance(switches, dict):
-            raise ValueError("switches 必须是 {{id: 布尔值}} 映射")
+            raise ValueError(t("switches 必须是 {{id: 布尔值}} 映射"))
         _apply_named_values(obj, "switches", switches)
     variables = patch.get("variables")
     if variables is not None:
         if not isinstance(variables, dict):
-            raise ValueError("variables 必须是 {{id: 整数}} 映射")
+            raise ValueError(t("variables 必须是 {{id: 整数}} 映射"))
         _apply_named_values(obj, "variables", variables)
 
 
@@ -464,7 +466,7 @@ def update_save(game_dir, slot: str, patch: dict) -> dict:
     layout = hendrix.detect_layout(game_dir)
     path = _slot_path(layout, slot)
     if not path.is_file():
-        raise ValueError(f"存档不存在: {path}")
+        raise ValueError(t("存档不存在: {path}", path=path))
     raw = path.read_bytes()
     obj, codec = decode_save_bytes(raw, layout.engine)
     apply_patch(layout, obj, patch or {})
@@ -481,10 +483,10 @@ def restore_save(game_dir, slot: str, backup: str | None = None) -> dict:
     path = _slot_path(layout, slot)
     backups = list_backups(layout, slot)
     if not backups:
-        raise ValueError(f"没有可用于 {slot} 的备份")
+        raise ValueError(t("没有可用于 {slot} 的备份", slot=slot))
     if backup:
         if backup not in backups:
-            raise ValueError(f"备份不存在: {backup}")
+            raise ValueError(t("备份不存在: {backup}", backup=backup))
         chosen = backup
     else:
         chosen = backups[0]

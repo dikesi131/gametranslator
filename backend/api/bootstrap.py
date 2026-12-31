@@ -8,6 +8,8 @@ from pathlib import Path
 from fastapi import APIRouter
 from pydantic import BaseModel
 
+from backend.i18n import t
+
 from .. import __version__, db, paths, secrets
 from ..cheat import rpgmaker as cheat_rpgmaker
 from ..engines.rpgmaker import hendrix
@@ -42,22 +44,22 @@ def detect_tools(settings: dict | None = None) -> dict:
     name_window = safe(lambda: hendrix.find_name_window(settings))
     cheat_ok = bool((cheat_rpgmaker.BUNDLED_CHEAT_DIR / "init" / "import.js").is_file())
     return {
-        "assetstudio": _tool_entry(assetstudio, "Unity 文本/资源提取依赖 AssetStudioMod CLI"),
-        "il2cpp_dumper": _tool_entry(il2cpp, "IL2CPP 静态提取依赖 Il2CppDumper"),
+        "assetstudio": _tool_entry(assetstudio, t("Unity 文本/资源提取依赖 AssetStudioMod CLI")),
+        "il2cpp_dumper": _tool_entry(il2cpp, t("IL2CPP 静态提取依赖 Il2CppDumper")),
         "dotnet": {
             "available": bool(
                 dotnet_path and (Path(dotnet_path).is_file() or shutil.which(dotnet_path))
             ),
             "path": dotnet_path,
-            "hint": "运行 .dll 版 Il2CppDumper 时需要",
+            "hint": t("运行 .dll 版 Il2CppDumper 时需要"),
         },
-        "rpgmaker_installer": _tool_entry(installer, "RPG Maker 运行时汉化/Cheat UI 安装器"),
-        "hendrix_plugin": _tool_entry(plugin, "付费插件，仅读取本机路径，不随软件分发"),
-        "hendrix_name_window": _tool_entry(name_window, "可选名字窗口插件"),
+        "rpgmaker_installer": _tool_entry(installer, t("RPG Maker 运行时汉化/Cheat UI 安装器")),
+        "hendrix_plugin": _tool_entry(plugin, t("付费插件，仅读取本机路径，不随软件分发")),
+        "hendrix_name_window": _tool_entry(name_window, t("可选名字窗口插件")),
         "cheat_ui_bundled": {
             "available": cheat_ok,
             "path": str(cheat_rpgmaker.BUNDLED_CHEAT_DIR),
-            "hint": "内置 Translator Cheat UI 增强版",
+            "hint": t("内置 Translator Cheat UI 增强版"),
         },
     }
 

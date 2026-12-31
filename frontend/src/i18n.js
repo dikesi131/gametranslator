@@ -9,7 +9,14 @@ const messages = { 'zh-CN': zhCN, en, ja }
 let initial = 'zh-CN'
 try {
   const saved = window.localStorage.getItem(STORAGE_KEY)
-  if (saved && messages[saved]) initial = saved
+  if (saved && messages[saved]) {
+    initial = saved
+  } else {
+    // 未手动选择过时跟随浏览器语言；其余语言仍默认中文
+    const nav = (navigator.language || '').toLowerCase()
+    if (nav.startsWith('en')) initial = 'en'
+    else if (nav.startsWith('ja')) initial = 'ja'
+  }
 } catch { /* ignore */ }
 
 export const i18n = reactive({ locale: initial })

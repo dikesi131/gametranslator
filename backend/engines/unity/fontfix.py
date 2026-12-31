@@ -6,6 +6,7 @@
   TypeTree 剥离不可写，但 Font 不受影响）
 - 换掉 m_FontData 后 SDF 引用关系不变，新字体字符集即刻生效
 """
+from backend.i18n import t
 
 DEFAULT_SKIP_FONTS = {"LiberationSans", "Arial", "LegacyRuntime", "Unity SDF"}
 
@@ -80,5 +81,5 @@ def _do_replace(env, ttf, names, skip):
         except TypeError:
             continue
     if out is None:
-        raise RuntimeError("UnityPy 无法保存字体修改后的文件")
+        raise RuntimeError(t("UnityPy 无法保存字体修改后的文件"))
     return True, out, report

@@ -30,6 +30,8 @@ import subprocess
 from datetime import datetime
 from pathlib import Path
 
+from backend.i18n import t
+
 from ..base import EngineAdapter
 from ..jsonpath import parse_path, pi, pk
 from . import fontfix, streaming
@@ -115,20 +117,20 @@ def _is_noise_dll_text(text: str) -> bool:
 def _read_compressed_uint(blob: bytes, pos: int) -> tuple[int, int]:
     """读取 ECMA-335 压缩无符号整数（#US/Blob 堆使用）。"""
     if pos >= len(blob):
-        raise ValueError("压缩整数越界")
+        raise ValueError(t("压缩整数越界"))
     b0 = blob[pos]
     if b0 & 0x80 == 0:
         return b0, pos + 1
     if b0 & 0xC0 == 0x80:
         if pos + 1 >= len(blob):
-            raise ValueError("压缩整数越界")
+            raise ValueError(t("压缩整数越界"))
         return ((b0 & 0x3F) << 8) | blob[pos + 1], pos + 2
     if b0 & 0xE0 == 0xC0:
         if pos + 3 >= len(blob):
-            raise ValueError("压缩整数越界")
+            raise ValueError(t("压缩整数越界"))
         value = ((b0 & 0x1F) << 24) | (blob[pos + 1] << 16) | (blob[pos + 2] << 8) | blob[pos + 3]
         return value, pos + 4
-    raise ValueError("非法压缩整数")
+    raise ValueError(t("非法压缩整数"))
 
 
 def _decode_us_heap(blob: bytes) -> list[str]:
@@ -192,7 +194,7 @@ def _extract_dotnet_us_strings(raw: bytes) -> list[str]:
                 file_off = ptr + (rva - va)
                 if file_off < len(raw):
                     return file_off
-        raise ValueError(f"RVA {rva:#x} 未映射")
+        raise ValueError(t("RVA {rva:#x} 未映射", rva=rva))
 
     try:
         cli_off = rva_to_off(cli_rva)
@@ -268,11 +270,7 @@ def find_il2cpp_dumper(settings=None, override=None):
     if scored:
         return sorted(scored.items(), key=lambda kv: (kv[1], str(kv[0])))[-1][0]
     raise RuntimeError(
-        "未找到 Il2CppDumper：请在 设置→引擎工具 填写 Il2CppDumper 可执行文件/.dll 路径，"
-        "或将工具解压到工作区 tools/04-Unity/Il2CppDumper*/ 目录"
-        "（https://github.com/Perfare/Il2CppDumper ；或 AtiDev17 分支；"
-        "Linux 用 .dll 需 dotnet 运行时，也可在设置填写 dotnet 路径）。"
-        "未配置时可走 IL2CPP 运行时路线：BepInEx 6 + XUnity.AutoTranslator"
+        t("未找到 Il2CppDumper：请在 设置→引擎工具 填写 Il2CppDumper 可执行文件/.dll 路径，或将工具解压到工作区 tools/04-Unity/Il2CppDumper*/ 目录（https://github.com/Perfare/Il2CppDumper ；或 AtiDev17 分支；Linux 用 .dll 需 dotnet 运行时，也可在设置填写 dotnet 路径）。未配置时可走 IL2CPP 运行时路线：BepInEx 6 + XUnity.AutoTranslator")
     )
 
 
@@ -313,9 +311,7 @@ def find_assetstudio_cli(settings=None, override=None):
     if cands:
         return sorted(cands)[-1]
     raise RuntimeError(
-        "未找到 AssetStudioMod CLI：请在 设置→引擎工具 填写本机 AssetStudioModCLI 可执行文件路径，"
-        "或下载对应平台的 CLI 解压到工作区 tools/04-Unity/ 目录"
-        "（https://github.com/aelurum/AssetStudioMod ，取 CLI 版；Linux/macOS 需 .NET 10 Runtime）"
+        t("未找到 AssetStudioMod CLI：请在 设置→引擎工具 填写本机 AssetStudioModCLI 可执行文件路径，或下载对应平台的 CLI 解压到工作区 tools/04-Unity/ 目录（https://github.com/aelurum/AssetStudioMod ，取 CLI 版；Linux/macOS 需 .NET 10 Runtime）")
     )
 
 
@@ -368,7 +364,7 @@ class UnityAdapter(EngineAdapter):
         root, data_dir = self.find_game_root(game_dir)
         eid = self.detect(game_dir)
         if eid is None or data_dir is None:
-            raise RuntimeError(f"不是可识别的 Unity 游戏目录: {game_dir}")
+            raise RuntimeError(t("不是可识别的 Unity 游戏目录: {game_dir}", game_dir=game_dir))
         dump_root = Path(options.get("dump_root") or (DATA_ROOT / "unity_dump"))
         il2cpp_info = None
         if eid == "unity-il2cpp":
@@ -378,7 +374,7 @@ class UnityAdapter(EngineAdapter):
         else:
             managed = data_dir / "Managed"
             if not managed.is_dir():
-                raise RuntimeError(f"未找到 Managed 目录（Mono 后端）: {data_dir}")
+                raise RuntimeError(t("未找到 Managed 目录（Mono 后端）: {data_dir}", data_dir=data_dir))
             assembly_folder = managed
         cli = self._find_cli(settings)
         dump_dir = dump_root / hashlib.sha1(str(root).encode("utf-8")).hexdigest()[:16]
@@ -413,8 +409,7 @@ class UnityAdapter(EngineAdapter):
         # CLI 参数错误时会打印 usage 并返回 0，必须以成功标志判定
         if proc.returncode != 0 or "Finished dumping" not in out_text:
             raise RuntimeError(
-                f"AssetStudioMod 执行失败(returncode={proc.returncode}):\n"
-                f"{out_text[:500]}\n...\n{out_text[-500:]}"
+                t("AssetStudioMod 执行失败(returncode={returncode}):\n{out_text}\n...\n{out_text2}", returncode=proc.returncode, out_text=out_text[:500], out_text2=out_text[-500:])
             )
 
         entries = self._parse_dumps(dump_dir)
@@ -458,7 +453,7 @@ class UnityAdapter(EngineAdapter):
                 il2cpp_bin = cand
                 break
         if il2cpp_bin is None:
-            raise RuntimeError(f"未找到 IL2CPP 二进制（GameAssembly.dll / .so / .dylib）: {root}")
+            raise RuntimeError(t("未找到 IL2CPP 二进制（GameAssembly.dll / .so / .dylib）: {root}", root=root))
         metadata = data_dir / "il2cpp_data" / "Metadata" / "global-metadata.dat"
         if not metadata.is_file():
             found = next(data_dir.glob("il2cpp_data/**/global-metadata.dat"), None)
@@ -466,7 +461,7 @@ class UnityAdapter(EngineAdapter):
                 metadata = found
         if not metadata.is_file():
             raise RuntimeError(
-                f"未找到 IL2CPP 元数据 global-metadata.dat: {data_dir / 'il2cpp_data'}"
+                t("未找到 IL2CPP 元数据 global-metadata.dat: {il2cpp_data}", il2cpp_data=data_dir / 'il2cpp_data')
             )
 
         def _sig(p: Path):
@@ -511,16 +506,14 @@ class UnityAdapter(EngineAdapter):
                 )
             except FileNotFoundError as exc:
                 raise RuntimeError(
-                    f"无法启动 Il2CppDumper（找不到命令 {cmd[0]}）: {exc}。"
-                    "如使用 .dll 版请在 设置→引擎工具 填写 dotnet 运行时路径"
+                    t("无法启动 Il2CppDumper（找不到命令 {cmd}）: {exc}。如使用 .dll 版请在 设置→引擎工具 填写 dotnet 运行时路径", cmd=cmd[0], exc=exc)
                 ) from exc
             except OSError as exc:
                 raise RuntimeError(
-                    f"无法启动 Il2CppDumper: {exc}。"
-                    "Linux/macOS 请使用 .dll 版并安装 dotnet 运行时（或在设置填写 dotnet 路径）"
+                    t("无法启动 Il2CppDumper: {exc}。Linux/macOS 请使用 .dll 版并安装 dotnet 运行时（或在设置填写 dotnet 路径）", exc=exc)
                 ) from exc
             except subprocess.TimeoutExpired as exc:
-                raise RuntimeError("Il2CppDumper 执行超时（3600s）") from exc
+                raise RuntimeError(t("Il2CppDumper 执行超时（3600s）")) from exc
             out_text = (proc.stdout or "") + (proc.stderr or "")
             outputs.append((proc.returncode, out_text))
             if self._il2cpp_dump_ok(proc.returncode, out_text, dummy_dir):
@@ -528,12 +521,11 @@ class UnityAdapter(EngineAdapter):
                 break
         if not success:
             summary = "\n".join(
-                f"[尝试 {i + 1}] returncode={rc}\n{txt[-600:]}"
+                t("[尝试 {i}] returncode={rc}\n{txt}", i=i + 1, rc=rc, txt=txt[-600:])
                 for i, (rc, txt) in enumerate(outputs)
             )
             raise RuntimeError(
-                "Il2CppDumper 未能生成 DummyDll（metadata 版本过新或加密时可尝试 Cpp2IL / AtiDev17 分支）：\n"
-                f"{summary}"
+                t("Il2CppDumper 未能生成 DummyDll（metadata 版本过新或加密时可尝试 Cpp2IL / AtiDev17 分支）：\n{summary}", summary=summary)
             )
         dlls = sorted(dummy_dir.glob("*.dll"))
         return dummy_dir, {
@@ -660,7 +652,7 @@ class UnityAdapter(EngineAdapter):
         lang = (options.get("lang") or "zh-CN").strip() or "zh-CN"
         root, data_dir = self.find_game_root(game_dir)
         if data_dir is None:
-            raise RuntimeError(f"不是可识别的 Unity 游戏目录: {game_dir}")
+            raise RuntimeError(t("不是可识别的 Unity 游戏目录: {game_dir}", game_dir=game_dir))
         out_root = Path(out_dir) if out_dir else root.parent / "translated" / root.name
         if mode == "game":
             out_root = root
@@ -706,7 +698,7 @@ class UnityAdapter(EngineAdapter):
         if "font" in formats:
             ttf_path = (options.get("font_ttf") or "").strip()
             if not ttf_path or not Path(ttf_path).is_file():
-                result["errors"].append(f"字体替换需要有效的 font_ttf 路径: {ttf_path!r}")
+                result["errors"].append(t("字体替换需要有效的 font_ttf 路径: {ttf_path!r}", ttf_path=ttf_path))
             else:
                 names_csv = (options.get("font_names") or "").strip()
                 names = {n.strip() for n in names_csv.split(",") if n.strip()} or None
@@ -749,10 +741,10 @@ class UnityAdapter(EngineAdapter):
             try:
                 src.relative_to(root_resolved)
             except ValueError:
-                errors.append(f"非法语言表路径: {rel}")
+                errors.append(t("非法语言表路径: {rel}", rel=rel))
                 continue
             if not src.is_file():
-                errors.append(f"语言表不存在: {rel}")
+                errors.append(t("语言表不存在: {rel}", rel=rel))
                 continue
             dest = src if mode == "game" else Path(out_root) / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -815,7 +807,7 @@ class UnityAdapter(EngineAdapter):
             import UnityPy  # noqa: F401
         except ImportError:
             report["errors"].append(
-                "字体替换需要 UnityPy 依赖但未安装：请在 translator 目录执行 `uv sync`（或 uv add UnityPy）后重启服务"
+                t("字体替换需要 UnityPy 依赖但未安装：请在 translator 目录执行 `uv sync`（或 uv add UnityPy）后重启服务")
             )
             return report
         for fp in sorted(data_dir.iterdir()):

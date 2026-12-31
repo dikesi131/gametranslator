@@ -1,5 +1,5 @@
 import { ElMessage } from 'element-plus'
-import { i18n } from './i18n'
+import { i18n, t } from './i18n'
 
 const TOKEN_KEY = 'gt_api_token'
 
@@ -53,7 +53,10 @@ async function handleRes(res) {
   if (!res.ok) {
     const msg = await errorMessage(res)
     ElMessage.error(msg)
-    throw new Error(msg)
+    const err = new Error(msg)
+    // 状态码是稳定契约，前端判断分支只认它，不去匹配消息文本（消息会随界面语言变）
+    err.status = res.status
+    throw err
   }
   const ct = res.headers.get('content-type') || ''
   return ct.includes('json') ? res.json() : res.text()
@@ -72,7 +75,7 @@ async function download(url, fallbackName = 'download') {
   try {
     res = await fetch(url, { headers: authHeaders() })
   } catch (e) {
-    ElMessage.error('网络错误: ' + e.message)
+    ElMessage.error(t('网络错误') + ': ' + e.message)
     throw e
   }
   if (!res.ok) {
@@ -102,7 +105,7 @@ async function request(url, opts = {}) {
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
     })
   } catch (e) {
-    ElMessage.error('网络错误: ' + e.message)
+    ElMessage.error(t('网络错误') + ': ' + e.message)
     throw e
   }
   return handleRes(res)
@@ -114,7 +117,7 @@ async function upload(url, formData) {
     // 不设置 Content-Type，由浏览器自动携带 multipart boundary
     res = await fetch(url, { method: 'POST', headers: authHeaders(), body: formData })
   } catch (e) {
-    ElMessage.error('网络错误: ' + e.message)
+    ElMessage.error(t('网络错误') + ': ' + e.message)
     throw e
   }
   return handleRes(res)

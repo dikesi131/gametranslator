@@ -15,6 +15,8 @@ import shutil
 import struct
 from pathlib import Path
 
+from backend.i18n import t
+
 CHUNK = 1024 * 1024
 
 
@@ -26,15 +28,15 @@ def _read_header(path):
     with open(path, "rb") as f:
         pre = f.read(16)
         if len(pre) < 16:
-            raise AsarError(f"不是 asar 文件（过短）: {path}")
+            raise AsarError(t("不是 asar 文件（过短）: {path}", path=path))
         _, _, _, header_size = struct.unpack("<IIII", pre)
         raw = f.read(header_size)
     if len(raw) < header_size:
-        raise AsarError(f"asar 头不完整: {path}")
+        raise AsarError(t("asar 头不完整: {path}", path=path))
     try:
         header = json.loads(raw.decode("utf-8"))
     except json.JSONDecodeError as e:
-        raise AsarError(f"asar 头 JSON 解析失败: {e}") from e
+        raise AsarError(t("asar 头 JSON 解析失败: {e}", e=e)) from e
     return header, 16 + header_size
 
 
@@ -62,9 +64,9 @@ def read_file(path, rel):
     for part in rel.split("/"):
         node = (node.get("files") or {}).get(part)
         if node is None:
-            raise AsarError(f"asar 内不存在: {rel}")
+            raise AsarError(t("asar 内不存在: {rel}", rel=rel))
     if "files" in node:
-        raise AsarError(f"是目录不是文件: {rel}")
+        raise AsarError(t("是目录不是文件: {rel}", rel=rel))
     if node.get("unpacked"):
         return (Path(path).with_name(Path(path).name + ".unpacked") / rel).read_bytes()
     off, size = int(node["offset"]), int(node["size"])
@@ -201,7 +203,7 @@ def repack_with_replacements(src_asar, out_asar, replacements, progress=None):
             while left > 0:
                 chunk = fin.read(min(CHUNK, left))
                 if not chunk:
-                    raise AsarError(f"blob 截断: {rel}")
+                    raise AsarError(t("blob 截断: {rel}", rel=rel))
                 fout.write(chunk)
                 left -= len(chunk)
             if progress:

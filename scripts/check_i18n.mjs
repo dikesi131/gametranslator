@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SRC = path.join(ROOT, 'frontend', 'src')
 const FILES = [
+  'api.js',
   'components/CheatDialog.vue',
   'components/ImportDialog.vue',
   'components/NamesDialog.vue',
@@ -68,3 +69,37 @@ if (untranslated.length) {
   process.exit(1)
 }
 console.log(`i18n check OK: ${referenced.size} keys across ${FILES.length} files`)
+
+// --raw：列出前端源码里没包 t() 的中文字面量（诊断用，也是防回归的粗筛）
+if (process.argv.includes('--raw')) {
+  const walk = (dir) =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+      const p = path.join(dir, e.name)
+      if (e.isDirectory()) return /[/\\](locales|help)$/.test(p) ? [] : walk(p)
+      return /\.(vue|js)$/.test(e.name) && path.basename(p) !== 'i18n.js' ? [p] : []
+    })
+  const raw = []
+  for (const file of walk(SRC)) {
+    let inPre = false
+    fs.readFileSync(file, 'utf8').split('\n').forEach((line, i) => {
+      const rel = path.relative(SRC, file)
+      if (/<pre class="fmt">/.test(line)) inPre = true
+      const trimmed = line.trim()
+      const isComment = /^(\/\/|\/\*|\*|<!--)/.test(trimmed) || /\/\/\s*[^']*[\u4e00-\u9fff]/.test(line.split("'")[0])
+      if (!inPre && !isComment && /[\u4e00-\u9fff]/.test(line)) {
+        const re = /['"`]((?:\\.|[^'"`])*[\u4e00-\u9fff](?:\\.|[^'"`])*)['"`]/g
+        let m
+        while ((m = re.exec(line))) {
+          const before = line.slice(Math.max(0, m.index - 4), m.index)
+          if (!/(?:\$t|t|L)\($/.test(before)) raw.push(`${rel}:${i + 1}  ${m[1].slice(0, 60)}`)
+        }
+      }
+      if (/<\/pre>/.test(line)) inPre = false
+    })
+  }
+  if (raw.length) {
+    console.error(`\n未包 t() 的中文字面量 ${raw.length} 处：\n` + raw.join('\n'))
+    process.exit(1)
+  }
+  console.log('\n--raw OK: 没有未包装的中文字面量')
+}

@@ -9,6 +9,8 @@ import re
 
 import httpx
 
+from backend.i18n import t
+
 DEFAULT_SYSTEM_PROMPT = (
     "你是经验丰富的游戏本地化译者，负责把{src}游戏文本翻译成流畅自然的{tgt}。\n"
     "严格遵守规则：\n"
@@ -33,7 +35,7 @@ class OpenAICompatTranslator:
         tgt_lang="简体中文",
     ):
         if not base_url or not model:
-            raise ValueError("缺少 llm_base_url 或 llm_model 配置")
+            raise ValueError(t("缺少 llm_base_url 或 llm_model 配置"))
         self.url = base_url.rstrip("/") + "/chat/completions"
         self.headers = {"Content-Type": "application/json"}
         if api_key:
@@ -71,7 +73,7 @@ class OpenAICompatTranslator:
         content = data["choices"][0]["message"]["content"]
         arr = self._parse_array(content)
         if len(arr) != len(items):
-            raise ValueError(f"模型返回数量({len(arr)})与输入({len(items)})不一致")
+            raise ValueError(t("模型返回数量({arr})与输入({items})不一致", arr=len(arr), items=len(items)))
         return {items[i][0]: arr[i] for i in range(len(items))}
 
     @staticmethod
@@ -81,10 +83,10 @@ class OpenAICompatTranslator:
         s = re.sub(r"\s*```$", "", s)
         left, right = s.find("["), s.rfind("]")
         if left == -1 or right <= left:
-            raise ValueError(f"无法从模型响应解析 JSON 数组: {s[:200]}")
+            raise ValueError(t("无法从模型响应解析 JSON 数组: {s}", s=s[:200]))
         arr = json.loads(s[left : right + 1])
         if not isinstance(arr, list):
-            raise ValueError("模型响应不是 JSON 数组")
+            raise ValueError(t("模型响应不是 JSON 数组"))
         out = []
         for x in arr:
             if isinstance(x, str):

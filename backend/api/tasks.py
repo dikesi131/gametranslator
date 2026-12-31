@@ -2,6 +2,8 @@
 
 from fastapi import APIRouter, HTTPException
 
+from backend.i18n import t
+
 from .. import jobs
 
 router = APIRouter(prefix="/api/tasks", tags=["tasks"])
@@ -16,12 +18,12 @@ def list_tasks(project_id: int | None = None, active: bool = False):
 def get_task(job_id: str):
     job = jobs.get_job(job_id)
     if not job:
-        raise HTTPException(404, "任务不存在")
+        raise HTTPException(404, t("任务不存在"))
     return job
 
 
 @router.post("/{job_id}/cancel")
 def cancel_task(job_id: str):
     if not jobs.get_job(job_id):
-        raise HTTPException(404, "任务不存在")
+        raise HTTPException(404, t("任务不存在"))
     return {"ok": jobs.cancel_job(job_id)}

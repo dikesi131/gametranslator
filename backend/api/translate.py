@@ -9,6 +9,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from backend.i18n import t
+
 from .. import db, jobs
 from ..translate.free_web import (
     FallbackChain,
@@ -74,17 +76,17 @@ def _count_skipped(pid, req, skip_kinds):
 @router.post("/projects/{pid}/translate")
 def start_translate(pid: int, req: TranslateReq):
     if not db.query_one("SELECT id FROM projects WHERE id=?", (pid,)):
-        raise HTTPException(404, "项目不存在")
+        raise HTTPException(404, t("项目不存在"))
     active = jobs.find_active(pid)
     if active is not None:
         raise HTTPException(
-            409, f"该项目已有任务正在运行：{active.get('title') or active.get('kind')}"
+            409, t("该项目已有任务正在运行：{kind}", kind=active.get('title') or active.get('kind'))
         )
     if req.retry_failed:
         prev = jobs.latest_job(pid, "translate")
         failed_ids = list((prev or {}).get("failed_entry_ids") or [])
         if not failed_ids:
-            raise HTTPException(400, "没有可重试的失败条目")
+            raise HTTPException(400, t("没有可重试的失败条目"))
         req = TranslateReq(
             ids=failed_ids,
             only_untranslated=False,
@@ -100,7 +102,7 @@ def start_translate(pid: int, req: TranslateReq):
         provider_names(provider.get("fallback_providers"))
     )
     if not llm_ready and not fallback_on:
-        raise HTTPException(400, "请先在【设置】中配置 LLM Base URL 与模型名，或开启免费接口降级")
+        raise HTTPException(400, t("请先在【设置】中配置 LLM Base URL 与模型名，或开启免费接口降级"))
 
     # 批量机翻跳过分类（设置页可配；显式 ids 时不生效）
     skip_kinds = tuple(
@@ -119,7 +121,7 @@ def start_translate(pid: int, req: TranslateReq):
             "fallback_only": not llm_ready and fallback_on,
             "skipped": skipped,
             "running": False,
-            "message": "没有符合条件的条目",
+            "message": t("没有符合条件的条目"),
         }
 
     try:
@@ -143,7 +145,7 @@ def start_translate(pid: int, req: TranslateReq):
         )
     except jobs.ProjectBusyError as exc:
         raise HTTPException(
-            409, f"该项目已有任务正在运行：{exc.job.get('title') or exc.job.get('kind')}"
+            409, t("该项目已有任务正在运行：{kind}", kind=exc.job.get('title') or exc.job.get('kind'))
         ) from exc
     return job
 
@@ -172,7 +174,7 @@ def translate_status(pid: int):
 @router.post("/projects/{pid}/translate/estimate")
 def translate_estimate(pid: int, req: TranslateReq):
     if not db.query_one("SELECT id FROM projects WHERE id=?", (pid,)):
-        raise HTTPException(404, "项目不存在")
+        raise HTTPException(404, t("项目不存在"))
     cfg = db.get_settings()
     provider = dict(cfg)
     if req.provider:

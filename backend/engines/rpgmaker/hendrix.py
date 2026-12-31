@@ -15,6 +15,8 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from backend.i18n import t
+
 HEADER = ["Change", "Excluded", "Name", "Original", "jp", "zh_TW", "en"]
 TRANSLATION_COLUMNS = ("zh_TW", "jp", "en")
 BACKUP_SUFFIX = ".bak-telegames"
@@ -45,14 +47,14 @@ class Layout:
 def detect_layout(game_dir) -> Layout:
     game = Path(game_dir).expanduser().resolve()
     if not game.is_dir():
-        raise ValueError(f"游戏目录不存在: {game}")
+        raise ValueError(t("游戏目录不存在: {game}", game=game))
     if (game / "www" / "data").is_dir():
         return Layout("MV", game, game / "www")
     if game.name == "www" and (game.parent / "package.json").is_file():
         return Layout("MV", game.parent, game)
     if (game / "data").is_dir():
         return Layout("MZ", game, game)
-    raise ValueError(f"无法识别 RPG Maker MV/MZ 布局: {game}")
+    raise ValueError(t("无法识别 RPG Maker MV/MZ 布局: {game}", game=game))
 
 
 def normalize_newlines(text) -> str:
@@ -68,7 +70,7 @@ def read_csv(path: Path):
         header = list(reader.fieldnames or [])
         rows = [{k: (v or "") for k, v in row.items() if k is not None} for row in reader]
     if "Original" not in header and "jp" not in header:
-        raise ValueError(f"{path} 不是 Hendrix game_messages.csv（缺少 Original/jp 列）")
+        raise ValueError(t("{path} 不是 Hendrix game_messages.csv（缺少 Original/jp 列）", path=path))
     for col in HEADER:
         if col not in header:
             header.append(col)
@@ -116,7 +118,7 @@ def translations_from_rows(rows):
 def merge_rows(header, rows, pairs, lang_column="zh_TW"):
     """把 DB 译文合并进现有 CSV；DB 优先，保留其他行与额外列。"""
     if lang_column not in TRANSLATION_COLUMNS:
-        raise ValueError(f"不支持的译文列: {lang_column}")
+        raise ValueError(t("不支持的译文列: {lang_column}", lang_column=lang_column))
     header = list(header)
     for col in HEADER:
         if col not in header:
@@ -177,7 +179,7 @@ def sync_csv(layout: Layout, project_rows, lang_column="zh_TW", dry_run=False):
     pairs = translations_from_rows(project_rows)
     header, existing = read_csv(layout.csv_path)
     if not pairs and not existing:
-        raise ValueError("数据库里没有已翻译条目，且游戏没有现有 CSV；已拒绝写入空文件")
+        raise ValueError(t("数据库里没有已翻译条目，且游戏没有现有 CSV；已拒绝写入空文件"))
     header, merged, stats = merge_rows(header, existing, pairs, lang_column)
     result = {
         "path": str(layout.csv_path),

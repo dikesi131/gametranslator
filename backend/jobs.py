@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import contextvars
 import threading
 import uuid
+
+from .i18n import t
 
 JOBS: dict[str, dict] = {}
 _ORDER: list[str] = []
@@ -14,7 +17,7 @@ MAX_JOBS = 80
 
 class ProjectBusyError(RuntimeError):
     def __init__(self, job: dict):
-        super().__init__("该项目已有任务正在运行")
+        super().__init__(t("该项目已有任务正在运行"))
         self.job = job
 
 
@@ -53,7 +56,7 @@ def create_job(
             "kind": kind,
             "title": title,
             "status": "queued",
-            "stage": "准备中",
+            "stage": t("准备中"),
             "done": 0,
             "total": int(total or 0),
             "running": True,
@@ -102,7 +105,7 @@ def start_job(
 
         with _LOCK:
             job["status"] = "running"
-            job["stage"] = job.get("stage") or "运行中"
+            job["stage"] = job.get("stage") or t("运行中")
             job["started_at"] = db.now()
         try:
             result = target(job_id, event, job, *args, **(kwargs or {}))
@@ -113,18 +116,20 @@ def start_job(
                     job["status"] = "succeeded"
                 job["result"] = result
                 if job["status"] == "succeeded":
-                    job["stage"] = "已完成"
+                    job["stage"] = t("已完成")
         except Exception as exc:
             with _LOCK:
                 job["status"] = "failed"
                 job["error"] = str(exc)[:2000]
-                job["stage"] = "失败"
+                job["stage"] = t("失败")
         finally:
             with _LOCK:
                 job["running"] = False
                 job["finished_at"] = db.now()
 
-    threading.Thread(target=runner, daemon=True, name=f"gt-{kind}-{job_id}").start()
+    # 复制请求线程的 contextvar（含界面语言），否则工作线程里的 t() 只会返回中文
+    ctx = contextvars.copy_context()
+    threading.Thread(target=ctx.run, args=(runner,), daemon=True, name=f"gt-{kind}-{job_id}").start()
     return job
 
 
@@ -179,7 +184,7 @@ def cancel_job(job_id: str) -> bool:
             return False
         job["cancel"] = True
         job["cancel_requested"] = True
-        job["stage"] = "正在取消…"
+        job["stage"] = t("正在取消…")
         event = _CANCEL_EVENTS.get(job_id)
         if event is not None:
             event.set()
