@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0
+
+### License: MIT → BUSL-1.1 (source-available, not OSI open source)
+
+- The project's own code is now under the Business Source License 1.1. Reading, running, modifying, redistributing and using it for personal or non-profit localization stays free; selling the software or a derivative of it, or offering it as a paid hosted/embedded service, now requires a commercial license (contact address is in `LICENSE`).
+- Change Date is **two years per published version**, after which that version converts to GPL-3.0-or-later automatically. Nothing previously granted is revoked — it just becomes free later.
+- 0.1.0 and 0.2.0 were published under MIT, and that grant is irrevocable for copies already received. BUSL-1.1 applies from this version onward.
+- Bundled third-party components keep their own licenses and are outside the BUSL grant: Cheat UI v1.14.1 (MIT), `pgmdec` 0.6.0 wheels (MIT), Vue 2.7.16 / Vuetify 2.6.3 / Axios 0.26.1 (MIT), Roboto and Material Design Icons fonts (Apache-2.0). New `THIRD_PARTY_NOTICES.md` collects them plus the dependency audit (no GPL/LGPL/AGPL in either lockfile).
+- `scripts/build_release.py` now ships `THIRD_PARTY_NOTICES.md` in release archives next to `LICENSE`.
+- `pyproject.toml` declares `license = "LicenseRef-BUSL-1.1"` (the project is not built as a distribution, so this is metadata for scanners).
+
 ## 0.2.0
 
 ### Unity extraction fixes

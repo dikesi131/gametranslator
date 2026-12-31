@@ -1,8 +1,12 @@
 [project]
 name = "translator"
-version = "0.2.0"  # 与 backend/__init__.py 保持一致（build_release.py 以后者为唯一来源）
+version = "0.3.0"  # 与 backend/__init__.py 保持一致（build_release.py 以后者为唯一来源）
 description = "游戏汉化工作台：提取 → 机翻 → 校对 → 回填（支持 RPG Maker MV/MZ、PGMMV、Unity、Tyrano、Godot）"
 requires-python = ">=3.11"
+# BUSL-1.1：非商业自用免费，收费分发/托管需授权；每个版本发布满两年自动转为 GPL-3.0。
+# 不是 OSI 认证的开源许可（限制商业使用），对外描述请用“源码可见 source-available”。
+license = "LicenseRef-BUSL-1.1"
+classifiers = ["License :: Other/Proprietary License"]
 dependencies = [
     "fastapi>=0.165.0",
     "httpx>=0.29.0",

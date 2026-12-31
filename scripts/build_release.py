@@ -72,6 +72,7 @@ def build_source_release() -> Path:
         "uv.lock",
         ".python-version",
         "LICENSE",
+        "THIRD_PARTY_NOTICES.md",
         "CHANGELOG.md",
     ):
         shutil.copy2(ROOT / name, stage / name)

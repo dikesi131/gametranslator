@@ -265,10 +265,18 @@ This is a **tool**, not a patch pack. Nothing proprietary ships here:
 - **No game data** — no ROMs, archives, `.rpgsave` files, screenshots of extracted assets, or project databases. `data/`, `config.json` and `secrets.json` are git-ignored by design.
 - **No paid or redistributable plugins** — Hendrix (Sang Hendrix) is a commercial plugin; the app only drives a path you provide locally. Never commit or redistribute it.
 - **Third-party binaries are download lists, not files** — AssetStudioMod, Il2CppDumper, GodotPCKExplorer and GDRE Tools must be fetched by the user from their upstream repositories.
-- **Attribution that *is* bundled** — the enhanced RPG Maker cheat layer is an MIT-licensed fork of Cheat UI v1.14.1 (`backend/cheat/bundled/`, with `UPSTREAM.md` and `LICENSE-CheatUI.txt`), and `vendor/` holds MIT-licensed `pgmdec` wheels with their hashes. Keep those notices if you redistribute.
+- **Attribution that *is* bundled** — the enhanced RPG Maker cheat layer is an MIT-licensed fork of Cheat UI v1.14.1 (`backend/cheat/bundled/`, with `UPSTREAM.md` and `LICENSE-CheatUI.txt`), and `vendor/` holds MIT-licensed `pgmdec` wheels with their hashes. Keep those notices if you redistribute. Those components stay under their own licenses; the project's BUSL-1.1 license does not reach them (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 
 Localizing a game you do not own the rights to, or distributing extracted copyrighted assets, is on you. Use it on games you bought, for personal or authorized fan-translation work.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+[Business Source License 1.1](LICENSE) — in short:
+
+- **Free for personal and non-profit localization.** You may read, run, modify and redistribute the code, and use it to translate games for yourself or for non-profit work.
+- **Charging for it needs permission.** Selling this software or a derivative of it, or offering it to others as a paid hosted/embedded service, requires a commercial license — write to `2098415680@qq.com`.
+- **Every version turns into GPL-3.0 two years after it is published.** The Change Date is per version, so nothing is ever revoked — it just becomes free later.
+- **Versions 0.1.0 and 0.2.0 were published under MIT**, and that grant is irrevocable for copies already received. BUSL-1.1 applies from 0.3.0 onward.
+- **Third-party components are unaffected** — Cheat UI, the `pgmdec` wheels, Vue/Vuetify/Axios and the bundled fonts keep their own MIT/Apache licenses, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+Contributors: by submitting a pull request you grant the maintainer the right to relicense your contribution, including under commercial terms. Without that, a project that is open today can never add a paid licence line later.

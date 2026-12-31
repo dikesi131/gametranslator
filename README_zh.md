@@ -268,10 +268,18 @@ uv run <cmd>                             # 在 .venv 中运行任意命令，无
 - **不含游戏数据**——没有 ROM、游戏压缩包、`.rpgsave` 存档、解包素材或项目数据库；`data/`、`config.json`、`secrets.json` 均按设计被 git 忽略。
 - **不含付费或不可再分发的插件**——Hendrix（Sang Hendrix）是付费商业插件，应用只调用你本机的路径，切勿提交或分发。
 - **第三方工具只列下载来源，不放二进制**——AssetStudioMod、Il2CppDumper、GodotPCKExplorer、GDRE Tools 需自行从上游获取。
-- **已随仓库保留的署名**——内置的增强版作弊层是 Cheat UI v1.14.1 的 MIT 分支（`backend/cheat/bundled/`，含 `UPSTREAM.md` 与 `LICENSE-CheatUI.txt`），`vendor/` 内是带 sha256 记录的 MIT 许可 `pgmdec` 轮子；再分发时请保留这些声明。
+- **已随仓库保留的署名**——内置的增强版作弊层是 Cheat UI v1.14.1 的 MIT 分支（`backend/cheat/bundled/`，含 `UPSTREAM.md` 与 `LICENSE-CheatUI.txt`），`vendor/` 内是带 sha256 记录的 MIT 许可 `pgmdec` 轮子；再分发时请保留这些声明。这些组件仍按各自上游许可发布，本项目的 BUSL-1.1 不覆盖它们（详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)）。
 
 对你没有权利处理的游戏进行汉化、或分发解包得到的受版权素材，责任自负。请用于自己购买的游戏，或个人学习/已获授权的同人翻译。
 
 ## 许可证
 
-MIT — 见 [LICENSE](LICENSE)。
+[Business Source License 1.1](LICENSE)——简而言之：
+
+- **个人与非营利汉化永久免费。** 你可以阅读、运行、修改、再分发代码，也可以用它为自己的翻译项目或非营利工作服务。
+- **拿去收费需要授权。** 出售本软件或其衍生版本，或把它作为付费托管/嵌入服务提供给他人，都需要商业授权——请联系 `2098415680@qq.com`。
+- **每个版本在发布满两年后自动转为 GPL-3.0。** Change Date 按版本分别计算，所以已有授权不会被收回，只是到期变自由。
+- **0.1.0 与 0.2.0 曾以 MIT 发布**，对已经拿到那份副本的人而言授权不可撤回；BUSL-1.1 自 0.3.0 起生效。
+- **第三方组件不受影响**——Cheat UI、`pgmdec` 轮子、Vue/Vuetify/Axios 与内置字体仍是 MIT/Apache 许可，清单见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+关于贡献：提交 PR 即表示你授权维护者对该贡献再许可（包括商用授权）。没有这一条，今天开放的项目将来也无法增设商业授权线。
