@@ -1,14 +1,16 @@
 """FastAPI 应用入口：注册路由 + 托管前端构建产物。"""
 
 from contextlib import asynccontextmanager
-from pathlib import Path
+from urllib.parse import urlsplit
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import db
+from . import __version__, db, local_auth, paths
 from .api import (
+    bootstrap,
     cheat,
     entries,
     fs,
@@ -18,7 +20,9 @@ from .api import (
     media,
     names,
     projects,
+    qa,
     runtime,
+    tasks,
     translate,
 )
 from .api import settings as settings_api
@@ -33,10 +37,38 @@ async def lifespan(app):
     yield
 
 
-app = FastAPI(title="GameTranslator", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="GameTranslator", version=__version__, lifespan=lifespan)
 
-# 本地单用户工具；开发模式下 vite dev server 跨域访问需要
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+# 本地单用户工具：只允许本地开发前端来源，不再使用通配符
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://127.0.0.1:5173",
+        "http://localhost:5173",
+        "http://127.0.0.1:8765",
+        "http://localhost:8765",
+    ],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "X-GT-Token"],
+)
+
+
+@app.middleware("http")
+async def local_guard(request: Request, call_next):
+    """只允许本机 Host，并校验本地启动 token（/api/health 除外）。"""
+    host = (urlsplit("//" + request.headers.get("host", "")).hostname or "").lower()
+    if host not in {"127.0.0.1", "localhost", "::1"}:
+        return JSONResponse({"detail": "拒绝非本机 Host 访问"}, status_code=400)
+    if (
+        local_auth.auth_enabled()
+        and request.url.path.startswith("/api/")
+        and request.url.path != "/api/health"
+    ):
+        token = request.headers.get("x-gt-token") or request.query_params.get("token") or ""
+        if not local_auth.token_matches(token):
+            return JSONResponse({"detail": "缺少或无效的本地访问令牌"}, status_code=401)
+    return await call_next(request)
+
 
 app.include_router(projects.router)
 app.include_router(runtime.router)
@@ -50,6 +82,9 @@ app.include_router(glossary.router)
 app.include_router(translate.router)
 app.include_router(media.router)
 app.include_router(settings_api.router)
+app.include_router(bootstrap.router)
+app.include_router(qa.router)
+app.include_router(tasks.router)
 
 
 @app.get("/api/health")
@@ -58,6 +93,6 @@ def health():
 
 
 # 前端构建产物（frontend/dist 存在时托管，单进程即可使用）
-_dist = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+_dist = paths.resource_path("frontend", "dist")
 if _dist.is_dir():
     app.mount("/", StaticFiles(directory=str(_dist), html=True), name="static")

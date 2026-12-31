@@ -4,19 +4,15 @@
 任务模式与批量机翻一致：内存 JOBS 记录 stage/done/total，支持 stop 取消。
 """
 
-import threading
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from .. import db
+from .. import db, jobs
 from ..media import ALL_KINDS, extract_media
 
 router = APIRouter(prefix="/api", tags=["media"])
-
-JOBS: dict = {}
-JOBS_LOCK = threading.Lock()
 
 
 class MediaExtractReq(BaseModel):
@@ -34,83 +30,80 @@ def start_media_extract(pid: int, req: MediaExtractReq):
     kinds = [k for k in ALL_KINDS if k in set(req.kinds)]
     if not kinds:
         raise HTTPException(400, f"非法 kinds: {req.kinds}（可选 {','.join(ALL_KINDS)}）")
-    with JOBS_LOCK:
-        job = JOBS.get(pid)
-        if job and job.get("running"):
-            raise HTTPException(409, "该项目已有资源提取任务在运行")
+    active = jobs.find_active(pid)
+    if active is not None:
+        raise HTTPException(
+            409, f"该项目已有任务正在运行：{active.get('title') or active.get('kind')}"
+        )
 
     game_dir = Path(p["game_dir"])
     out_req = (req.out_dir or "").strip()
     out = Path(out_req) if out_req else game_dir.parent / "media"
-    job = {
-        "project_id": pid,
-        "kinds": kinds,
-        "out_dir": str(out),
-        "stage": "准备中",
-        "done": 0,
-        "total": 0,
-        "running": True,
-        "cancel": False,
-        "started_at": db.now(),
-        "finished_at": None,
-        "error": None,
-        "report": None,
-    }
-    with JOBS_LOCK:
-        JOBS[pid] = job
-    threading.Thread(
-        target=_run_job,
-        args=(pid, str(game_dir), str(out), kinds, req.audio_format, req.image_format),
-        daemon=True,
-    ).start()
+    try:
+        job = jobs.start_job(
+            pid,
+            "media",
+            "资源提取",
+            _run_job,
+            fields={
+                "kinds": kinds,
+                "out_dir": str(out),
+                "stage": "准备中",
+                "done": 0,
+                "total": 0,
+                "report": None,
+            },
+            args=(str(game_dir), str(out), kinds, req.audio_format, req.image_format),
+        )
+    except jobs.ProjectBusyError as exc:
+        raise HTTPException(
+            409, f"该项目已有任务正在运行：{exc.job.get('title') or exc.job.get('kind')}"
+        ) from exc
     return job
 
 
 @router.get("/projects/{pid}/media/status")
 def media_status(pid: int):
-    job = JOBS.get(pid)
-    return job or {
-        "running": False,
-        "stage": "",
-        "done": 0,
-        "total": 0,
-        "error": None,
-        "report": None,
-    }
+    job = jobs.latest_job(pid, "media")
+    return (
+        dict(job)
+        if job
+        else {
+            "running": False,
+            "stage": "",
+            "done": 0,
+            "total": 0,
+            "error": None,
+            "report": None,
+        }
+    )
 
 
 @router.post("/projects/{pid}/media/stop")
 def media_stop(pid: int):
-    job = JOBS.get(pid)
-    if job and job.get("running"):
-        job["cancel"] = True
+    job = jobs.find_active(pid, "media")
+    if job and jobs.cancel_job(job["id"]):
         return {"ok": True}
     return {"ok": False}
 
 
-def _run_job(pid, game_dir, out_dir, kinds, audio_format, image_format):
-    job = JOBS[pid]
-
+def _run_job(job_id, event, job, game_dir, out_dir, kinds, audio_format, image_format):
     def progress(stage, done, total):
         job["stage"] = stage
         job["done"] = done
         job["total"] = total
 
-    try:
-        job["report"] = extract_media(
-            game_dir,
-            out_dir,
-            kinds,
-            options={
-                "settings": db.get_settings(),  # AssetStudioMod CLI 路径等
-                "audio_format": audio_format,
-                "image_format": image_format,
-            },
-            progress=progress,
-            cancel=lambda: bool(job["cancel"]),
-        )
-    except Exception as exc:
-        job["error"] = str(exc)[:1000]
-    finally:
-        job["running"] = False
-        job["finished_at"] = db.now()
+    report = extract_media(
+        game_dir,
+        out_dir,
+        kinds,
+        options={
+            "settings": db.get_settings(),  # AssetStudioMod CLI 路径等
+            "audio_format": audio_format,
+            "image_format": image_format,
+        },
+        progress=progress,
+        cancel=lambda: event.is_set() or bool(job.get("cancel")),
+    )
+    job["report"] = report
+    return report

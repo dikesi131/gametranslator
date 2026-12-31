@@ -12,6 +12,8 @@ config.json.tmp
 
 # 测试运行产物（测试源码已纳入仓库）
 .test-artifacts/
+build/
+dist/
 
 # 编辑器/工具缓存
 .mypy_cache/

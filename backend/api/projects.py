@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel
 
-from .. import db, engines
+from .. import db, engines, inject_ops, jobs
 from ..engines.rpgmaker import hendrix
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
@@ -93,8 +93,7 @@ def delete_project(pid: int):
     return {"ok": True}
 
 
-@router.post("/{pid}/extract")
-def extract(pid: int):
+def _extract_sync(pid: int) -> dict:
     p = _project_dict(pid)
     adapter = engines.get_adapter(p["engine"])
     try:
@@ -136,31 +135,142 @@ def extract(pid: int):
     }
 
 
+@router.post("/{pid}/extract")
+def extract(pid: int):
+    return _extract_sync(pid)
+
+
+def _run_extract_job(job_id, event, job, pid):
+    result = _extract_sync(pid)
+    job["done"] = int(result.get("extracted") or 0)
+    job["total"] = job["done"]
+    job["stage"] = "已完成"
+    return result
+
+
+@router.post("/{pid}/extract/start")
+def extract_start(pid: int):
+    _project_dict(pid)
+    active = jobs.find_active(pid)
+    if active is not None:
+        raise HTTPException(
+            409, f"该项目已有任务正在运行：{active.get('title') or active.get('kind')}"
+        )
+    try:
+        return jobs.start_job(
+            pid,
+            "extract",
+            "提取文本",
+            _run_extract_job,
+            args=(pid,),
+            fields={"extracted": 0},
+        )
+    except jobs.ProjectBusyError as exc:
+        raise HTTPException(
+            409, f"该项目已有任务正在运行：{exc.job.get('title') or exc.job.get('kind')}"
+        ) from exc
+
+
+@router.get("/{pid}/overview")
+def project_overview(pid: int):
+    project = _project_dict(pid)
+    stats = project.get("stats") or {}
+    cfg = db.get_settings()
+    from . import bootstrap, qa
+
+    try:
+        qa_summary = qa.summary_counts(pid)
+    except Exception:
+        qa_summary = {"total": 0, "by_severity": {}, "by_category": {}, "untranslated": 0}
+    ops = inject_ops.list_operations(pid, limit=1)
+    latest_op = ops[0] if ops else None
+    active = jobs.find_active(pid)
+    by_status = stats.get("by_status") or {}
+    llm_configured = bool(cfg.get("llm_base_url") and cfg.get("llm_model"))
+    tools = bootstrap.detect_tools(cfg)
+    if not stats.get("total"):
+        next_action = {"kind": "extract", "label": "提取文本", "reason": "项目中还没有文本条目"}
+    elif not llm_configured:
+        next_action = {
+            "kind": "configure_llm",
+            "label": "配置翻译模型",
+            "reason": "尚未配置 LLM Base URL/模型（也可开启免费接口降级）",
+        }
+    elif stats.get("translated", 0) < stats.get("total", 0):
+        next_action = {
+            "kind": "translate",
+            "label": "翻译未翻译条目",
+            "reason": f"还有 {stats.get('total', 0) - stats.get('translated', 0)} 条未翻译",
+        }
+    elif by_status.get("mt", 0):
+        next_action = {
+            "kind": "review",
+            "label": "校对机翻条目",
+            "reason": f"有 {by_status.get('mt', 0)} 条机翻待校对",
+        }
+    elif qa_summary.get("total", 0) or qa_summary.get("untranslated", 0):
+        next_action = {
+            "kind": "qa",
+            "label": "处理质量问题",
+            "reason": f"QA 发现 {qa_summary.get('total', 0)} 个问题 / {qa_summary.get('untranslated', 0)} 条未翻译",
+        }
+    else:
+        next_action = {"kind": "inject", "label": "预览并回填", "reason": "翻译与校对已完成"}
+    return {
+        "project": project,
+        "stats": stats,
+        "qa_summary": qa_summary,
+        "latest_inject": latest_op,
+        "active_job": active,
+        "llm_configured": llm_configured,
+        "external_tools": tools,
+        "next_action": next_action,
+    }
+
+
+@router.post("/{pid}/extract/stop")
+def extract_stop(pid: int):
+    active = jobs.find_active(pid, "extract")
+    if active and jobs.cancel_job(active["id"]):
+        return {"ok": True}
+    return {"ok": False}
+
+
+@router.post("/{pid}/inject/preview")
+def inject_preview(pid: int, req: InjectReq):
+    _project_dict(pid)
+    try:
+        return inject_ops.preview_inject(
+            pid, mode=req.mode, out_dir=req.out_dir, options=req.options
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.get("/{pid}/inject/operations")
+def inject_operations(pid: int, limit: int = 20):
+    _project_dict(pid)
+    return {"operations": inject_ops.list_operations(pid, limit=limit)}
+
+
+@router.post("/{pid}/inject/operations/{op_id}/rollback")
+def inject_operation_rollback(pid: int, op_id: int):
+    _project_dict(pid)
+    try:
+        return inject_ops.rollback_operation(pid, op_id)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
 @router.post("/{pid}/inject")
 def inject(pid: int, req: InjectReq):
-    p = _project_dict(pid)
-    adapter = engines.get_adapter(p["engine"])
-    rows = db.query(
-        """SELECT kind,file,json_path,source,translation FROM entries
-                       WHERE project_id=? AND translation!=''""",
-        (pid,),
-    )
-    if not rows:
-        raise HTTPException(400, "没有任何已翻译条目，无法回填")
-    game_dir = Path(p["game_dir"])
+    _project_dict(pid)
     try:
-        if req.mode == "game":
-            result = adapter.inject(game_dir, rows, mode="game", options=req.options)
-        else:
-            out = (
-                Path(req.out_dir.strip())
-                if req.out_dir
-                else game_dir.parent / "translated" / p["name"]
-            )
-            result = adapter.inject(game_dir, rows, out_dir=out, mode="patch", options=req.options)
-    except Exception as exc:
-        raise HTTPException(400, f"回填失败: {exc}") from exc
-    return result
+        return inject_ops.execute_inject(
+            pid, mode=req.mode, out_dir=req.out_dir, options=req.options
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 @router.get("/{pid}/export")

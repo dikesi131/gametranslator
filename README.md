@@ -36,6 +36,10 @@ uv run ty check backend             # type check
 > Standalone-deployment note: the RPG Maker extraction script is vendored in this repo. Unity text extraction requires [AssetStudioMod](https://github.com/aelurum/AssetStudioMod) CLI — download it and set its path under **Settings → Engine Tools** (or place it in a workspace `tools/04-Unity/` folder). IL2CPP static extraction additionally needs [Il2CppDumper](https://github.com/Perfare/Il2CppDumper) (executable or .dll + dotnet, auto-discovered from `tools/04-Unity/` as well). Godot PCK reading/repacking is built in with pure Python.
 >
 > Cross-platform notes: `uv sync` installs the platform-specific `pgmdec` wheel bundled in `vendor/` (Linux x86_64 / Windows x64, CPython 3.11). Unity static extraction on Linux/macOS needs the official AssetStudioMod CLI (net10 build) plus the .NET 10 runtime; on Linux, run Il2CppDumper via its .dll build with dotnet (set the dotnet path in Settings if needed). The BepInEx/XUnity AutoTranslator runtime route is Windows-only; on Linux use the static/font strategies or run the game under Proton.
+>
+> Security & first run: the first launch opens a setup wizard and detects external tools. The API key is stored in the OS keyring when `keyring` is available, otherwise in a 0600 `secrets.json` fallback — never in `config.json`/SQLite. The local server binds `127.0.0.1` and requires a random per-launch API token passed through the browser URL, so other local web pages cannot call the API directly.
+>
+> Release packaging: `uv run python scripts/build_release.py` builds a source release zip (including `frontend/dist` and licenses, excluding `config.json`/`data/`); with PyInstaller installed on Windows it also builds a portable zip (`portable.flag` keeps user data under the app's `data/`). `.github/workflows/release.yml` provides a Linux test + Windows portable build template.
 
 ## Workflow
 
@@ -58,6 +62,9 @@ uv run ty check backend             # type check
 7. **Export**: CSV (BOM, Excel-friendly) / JSON (with locating info) / **MTool format** (`{"source": "target"}` JSON; hidden for Unity projects — MTool does not support Unity) / **Hendrix CSV** (`game_messages.csv` for RPG Maker MV/MZ).
 8. **Runtime (Hendrix, RPG Maker MV/MZ)**: a project-page panel merges translations into the existing `game_messages.csv`, and can install/check/uninstall a **locally supplied** Hendrix plugin via `tools/01-RPGMaker/scripts/install_rpgmaker_tools.py`. The paid plugin is never bundled or shipped in patches; path is configurable under **Settings → Engine Tools**. **Coverage check** estimates exact + Partial Matching hits, lists uncovered samples (e.g. remaining Japanese lines), and can export the uncovered list as CSV.
 9. **Help manual** (side menu): a beginner-complete guide — localization pipeline overview, quick start, workbench shortcuts, glossary/translation memory, asset extraction, per-engine patch deployment and how to run the translated game, FAQ.
+10. **Project overview & task center**: the workbench top shows Extract → Translate → Review → QA → Inject steps with a recommended next action; the top-right task center tracks extraction/translation/media jobs with progress, cancellation and errors.
+11. **Inject preview / verify / rollback**: preview target files (new/modified/unchanged, entry counts, errors) before writing; game-overwrite mode snapshots touched files, verifies output, and can roll back any operation from Inject History.
+12. **Cross-engine QA**: same-as-source, leftover kana, control-code/placeholder mismatch, glossary misses, duplicate-source conflicts, abnormal growth, whitespace issues and untranslated entries; filter by category/severity, jump to entries, export CSV.
 
 ## Architecture
 
@@ -80,7 +87,11 @@ translator/
 │   │   └── godot/            #   Godot: pure-Python PCK parse/stream-repack + .ks/JSON extract/inject inside PCK
 │   ├── inventory.py          # game-library scanner: engine + localization status (incl. Cheat UI version)
 │   ├── importer.py           # import MTool JSON / game_messages.csv / TSV
-│   ├── cheat/                # cheats: bundled Translator Cheat UI enhanced edition (MIT) + MV/MZ save editor
+│   ├── cheat/                # cheats: bundled Translator Cheat UI enhanced edition (MIT) + MV/MZ & Unity ES3 save editors
+│   ├── inject_ops.py         # inject preview/verification/auto-backup/one-click rollback
+│   ├── qa.py                 # cross-engine translation QA rules
+│   ├── jobs.py               # unified background task manager (progress/cancel/error)
+│   ├── paths.py / secrets.py / local_auth.py  # paths, secret storage, local API token auth
 │   ├── media/                # asset extraction core (CG/audio/video, 3 engines; shared by API & CLI)
 │   ├── translate/            # translation providers (OpenAI-compatible + free-web fallback)
 │   └── api/                  # REST routes: projects/entries/glossary/translate/media/runtime/cheat/names/imports/inventory/settings
@@ -209,7 +220,8 @@ The suite lives in `tests/` and runs as standalone scripts (no pytest): `uv run 
 
 - **12-step E2E** (spins up an isolated backend instance + mock LLM; no real API key needed): settings connectivity → project creation/engine detection → extract → filter → human translation → glossary → batch MT (concurrent) → stats/CSV → inject → per-item content verification (command-chain expansion, index shifts, compact format) → patch read-back → TM hits
 - **Per-engine integration**: PGMMV decrypt/inject/letterLayout; Unity AutoTranslator cache format / equal-length patch / font replacement full chain, IL2CPP DummyDll orchestration & caching; Tyrano asar IO / repack; Godot PCK parse / stream-repack / `.ks`+JSON extract+inject; asset extraction across three engines (real-game smoke tests auto-skip when the env vars are unset)
-- **Cheats**: Cheat UI enhanced status/install/dry-run/forced upgrade/uninstall isolation; recollection/event scanning, single-event play, current-map batch condition completion with deduplicated snapshot restore, unlocked/locked filter; in-game save backup/auto backup/restore/prune; ValueLocks actor/enemy extensions and persistence; extra structured database/raw JSON overrides; MV/MZ offline save list/read/edit/backup/restore (incl. Node JS logic tests)
+- **Cheats**: Cheat UI enhanced status/install/dry-run/forced upgrade/uninstall isolation; recollection/event scanning, single-event play, current-map batch condition completion with deduplicated snapshot restore, unlocked/locked filter; in-game save backup/auto backup/restore/prune; ValueLocks actor/enemy extensions and persistence; extra structured database/raw JSON overrides; MV/MZ and Unity ES3 offline save list/read/edit/backup/restore
+- **Productization**: local API token auth/Host guard, API-key secret storage & config redaction, first-run wizard/tool detection, inject preview/verify/auto-backup/one-click rollback, cross-engine QA & CSV export, project overview/next-action, unified background task progress/cancel, release packaging script
 - **API**: directory browsing, MTool export, glossary batch import with conflict arbitration, settings persistence, media-extraction background jobs
 
 ## Dependency Management (uv)

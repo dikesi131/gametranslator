@@ -51,10 +51,14 @@ class TestServer:
     def __enter__(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="gt-test-"))
         self.port = free_port()
+        self.token = "test-token"
         env = {
             **os.environ,
             "GT_DB_PATH": str(self.tmp / "test.db"),
             "GT_CONFIG_PATH": str(self.tmp / "config.json"),
+            "GT_DATA_DIR": str(self.tmp),
+            "GT_API_TOKEN": self.token,
+            "GT_SECRET_BACKEND": "file",
         }
         self.log = open(self.tmp / "server.log", "wb")
         self.proc = subprocess.Popen(
@@ -64,7 +68,11 @@ class TestServer:
             stdout=self.log,
             stderr=subprocess.STDOUT,
         )
-        client = httpx.Client(base_url=f"http://127.0.0.1:{self.port}", timeout=60)
+        client = httpx.Client(
+            base_url=f"http://127.0.0.1:{self.port}",
+            timeout=60,
+            headers={"X-GT-Token": self.token},
+        )
         for _ in range(60):
             if self.proc.poll() is not None:
                 self._dump_log()

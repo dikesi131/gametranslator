@@ -24,6 +24,8 @@
       </div>
     </el-card>
 
+    <ProjectOverview ref="overviewRef" :project-id="pid" @action="handleOverviewAction" />
+
     <el-card shadow="never">
       <!-- 筛选与操作 -->
       <div class="toolbar">
@@ -58,6 +60,8 @@
             </el-dropdown-menu>
           </template>
         </el-dropdown>
+        <el-button @click="showQa = true">质量检查</el-button>
+        <el-button @click="showInjectHistory = true">回填记录</el-button>
         <el-button @click="exportCsv">导出 CSV</el-button>
       </div>
 
@@ -136,17 +140,28 @@
         <el-button v-else type="primary" @click="closeJob">完成</el-button>
       </template>
     </el-dialog>
+
+    <QaPanel v-model="showQa" :project-id="pid" @locate="locateEntry" />
+    <InjectHistoryDialog v-model="showInjectHistory" :project-id="pid" @rolled-back="onRolledBack" />
   </div>
 </template>
 
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
+import ProjectOverview from '../components/ProjectOverview.vue'
+import QaPanel from '../components/QaPanel.vue'
+import InjectHistoryDialog from '../components/InjectHistoryDialog.vue'
 
 const route = useRoute()
+const router = useRouter()
 const pid = Number(route.params.id)
+const overviewRef = ref(null)
+const showQa = ref(false)
+const showInjectHistory = ref(false)
+const highlightId = ref(0)
 
 const project = ref({})
 const stats = ref({})
@@ -174,7 +189,12 @@ const KIND_TAG = {
   term: 'info', type_name: 'info', name: 'info',
 }
 const kindTag = (k) => KIND_TAG[k] ?? ''
-const rowClass = ({ row }) => (row.translation ? 'row-done' : '')
+const rowClass = ({ row }) => {
+  const classes = []
+  if (row.translation) classes.push('row-done')
+  if (highlightId.value && row.id === highlightId.value) classes.push('row-focus')
+  return classes.join(' ')
+}
 
 function ctxText(row) {
   return Object.entries(row.context || {}).map(([k, v]) => `${k}=${v}`).join('  ')
@@ -349,7 +369,63 @@ function closeJob() {
 }
 
 function exportCsv() {
-  window.open(`/api/projects/${pid}/export?format=csv`, '_blank')
+  window.open(api.authUrl(`/api/projects/${pid}/export?format=csv`), '_blank')
+}
+
+async function locateEntry(eid) {
+  try {
+    const r = await api.get(`/api/projects/${pid}/entries/locate/${eid}?size=${size.value}`)
+    showQa.value = false
+    Object.assign(filter, { kind: '', file: '', status: '', q: '' })
+    page.value = r.page
+    highlightId.value = eid
+    await reload()
+    await nextTick()
+    const el = document.querySelector('.row-focus')
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' })
+  } catch { /* 已提示 */ }
+}
+
+async function onRolledBack() {
+  await reload()
+  overviewRef.value?.reload()
+}
+
+async function handleOverviewAction(kind) {
+  if (kind === 'configure_llm') {
+    router.push('/settings')
+    return
+  }
+  if (kind === 'qa') {
+    showQa.value = true
+    return
+  }
+  if (kind === 'review') {
+    filter.status = 'mt'
+    await reload(1)
+    return
+  }
+  if (kind === 'translate') {
+    Object.assign(filter, { status: '', kind: '', file: '', q: '' })
+    await reload(1)
+    ElMessage.info('请在上方点击「机翻全部未翻译」或勾选条目后机翻')
+    return
+  }
+  if (kind === 'inject') {
+    router.push('/')
+    ElMessage.info('请在项目列表点击「回填」，先预览变更再执行')
+    return
+  }
+  if (kind === 'extract') {
+    try {
+      await api.post(`/api/projects/${pid}/extract/start`)
+      ElMessage.success('已开始提取任务，可在右上角后台任务查看进度')
+      setTimeout(() => {
+        overviewRef.value?.reload()
+        reload()
+      }, 2500)
+    } catch { /* 已提示 */ }
+  }
 }
 
 onMounted(async () => {
@@ -381,6 +457,9 @@ onUnmounted(() => {
 }
 :deep(.row-done) {
   background: var(--el-color-success-light-9);
+}
+:deep(.row-focus) {
+  background: var(--el-color-warning-light-8) !important;
 }
 .th-hint {
   vertical-align: middle;

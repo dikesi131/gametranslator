@@ -1,0 +1,46 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: uv sync --all-groups
+      - run: uv run ruff check backend run.py
+      - run: uv run ty check backend
+      - run: uv run python tests/test_cheat_numeric.py
+      - run: uv run python tests/test_settings_persistence.py
+      - run: cd frontend && npm ci && npm run build
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: uv sync --all-groups
+      - run: uv pip install pyinstaller
+      - run: cd frontend && npm ci && npm run build
+      - run: uv run python scripts/build_release.py --skip-frontend
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GameTranslator-windows
+          path: build/release/*

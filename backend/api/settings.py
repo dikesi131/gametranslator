@@ -5,7 +5,7 @@ import time
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from .. import db
+from .. import db, secrets
 from ..translate.free_web import FallbackChain, fallback_enabled
 from ..translate.openai_compat import DEFAULT_SYSTEM_PROMPT, OpenAICompatTranslator
 
@@ -16,18 +16,33 @@ class SettingsBody(BaseModel):
     settings: dict
 
 
-@router.get("")
-def get_settings():
+def _public_settings() -> dict:
     cfg = db.get_settings()
+    key = cfg.pop("llm_api_key", "")
+    cfg["llm_api_key_set"] = bool(key)
+    cfg["llm_api_key_masked"] = secrets.mask_secret(key) if key else ""
+    cfg["secret_storage"] = secrets.storage_backend()
     cfg["default_system_prompt"] = DEFAULT_SYSTEM_PROMPT
     cfg["config_path"] = str(db.CONFIG_PATH)
     return cfg
 
 
+@router.get("")
+def get_settings():
+    return _public_settings()
+
+
 @router.put("")
 def put_settings(body: SettingsBody):
-    db.save_settings(body.settings)
-    return db.get_settings()
+    payload = dict(body.settings or {})
+    raw_key = payload.pop("llm_api_key", None)
+    clear_key = bool(payload.pop("clear_llm_api_key", False))
+    db.save_settings(payload)
+    if clear_key:
+        secrets.delete_secret("llm_api_key")
+    elif isinstance(raw_key, str) and raw_key.strip():
+        secrets.set_secret("llm_api_key", raw_key.strip())
+    return _public_settings()
 
 
 @router.post("/test")
@@ -35,7 +50,11 @@ def test_settings(body: SettingsBody | None = None):
     """用一句样例文本实测 LLM 连通性；body 可携带未保存的表单值"""
     cfg = db.get_settings()
     if body and body.settings:
-        cfg.update({k: v for k, v in body.settings.items() if v is not None})
+        payload = dict(body.settings)
+        raw_key = payload.get("llm_api_key")
+        if isinstance(raw_key, str) and not raw_key.strip():
+            payload.pop("llm_api_key", None)
+        cfg.update({k: v for k, v in payload.items() if v is not None})
     if not (cfg.get("llm_base_url") and cfg.get("llm_model")):
         return {"ok": False, "error": "未配置 llm_base_url / llm_model"}
     t0 = time.time()

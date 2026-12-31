@@ -37,8 +37,11 @@ def main():
         assert config_path.is_file(), "config.json 未生成"
         file_cfg = json.loads(config_path.read_text(encoding="utf-8"))
         for k, v in new_cfg.items():
+            if k == "llm_api_key":
+                continue
             assert file_cfg[k] == v, (k, file_cfg.get(k))
-        print(f"[1] 设置保存同步写入 config.json OK: {config_path}")
+        assert "llm_api_key" not in file_cfg, "API Key 不应写入 config.json"
+        print(f"[1] 设置保存同步写入 config.json（API Key 不落盘）OK: {config_path}")
 
         # 2. 模拟数据库丢失：全新 DB 启动时从 config.json 恢复
         sys.path.insert(0, str(ROOT))

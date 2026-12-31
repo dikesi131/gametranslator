@@ -1,21 +1,17 @@
 """SQLite 数据层：线程本地连接 + 轻量查询封装（单用户本地工具，不引入 ORM）。"""
 
 import json
-import os
 import sqlite3
 import threading
 from datetime import datetime
-from pathlib import Path
 
-# 支持环境变量重定向（测试隔离实例用），默认在项目目录下
-DB_PATH = Path(
-    os.environ.get("GT_DB_PATH")
-    or Path(__file__).resolve().parent.parent / "data" / "translator.db"
-)
+from . import paths, secrets
+
+# 支持环境变量重定向（测试隔离实例用），默认由 paths 根据开发/冻结/便携模式解析
+DB_PATH = paths.db_path()
 # 设置双层持久化：DB 为主，保存时同步写 config.json（重置数据库/换机后启动时自动恢复）
-CONFIG_PATH = Path(
-    os.environ.get("GT_CONFIG_PATH") or Path(__file__).resolve().parent.parent / "config.json"
-)
+CONFIG_PATH = paths.config_path()
+SCHEMA_VERSION = 1
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS projects (
@@ -59,6 +55,22 @@ CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS inject_operations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  mode TEXT NOT NULL DEFAULT 'patch',
+  status TEXT NOT NULL DEFAULT 'running',
+  options_json TEXT NOT NULL DEFAULT '{}',
+  out_dir TEXT NOT NULL DEFAULT '',
+  entries_applied INTEGER NOT NULL DEFAULT 0,
+  files_json TEXT NOT NULL DEFAULT '[]',
+  backup_dir TEXT NOT NULL DEFAULT '',
+  verify_json TEXT NOT NULL DEFAULT '{}',
+  errors_json TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT,
+  finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_inject_operations_project ON inject_operations(project_id);
 """
 
 _local = threading.local()
@@ -77,10 +89,65 @@ def get_conn():
     return conn
 
 
+def _migrate(conn):
+    version = int(conn.execute("PRAGMA user_version").fetchone()[0] or 0)
+    if version < 1:
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS inject_operations (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+              mode TEXT NOT NULL DEFAULT 'patch',
+              status TEXT NOT NULL DEFAULT 'running',
+              options_json TEXT NOT NULL DEFAULT '{}',
+              out_dir TEXT NOT NULL DEFAULT '',
+              entries_applied INTEGER NOT NULL DEFAULT 0,
+              files_json TEXT NOT NULL DEFAULT '[]',
+              backup_dir TEXT NOT NULL DEFAULT '',
+              verify_json TEXT NOT NULL DEFAULT '{}',
+              errors_json TEXT NOT NULL DEFAULT '[]',
+              created_at TEXT,
+              finished_at TEXT
+            )"""
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_inject_operations_project "
+            "ON inject_operations(project_id)"
+        )
+        conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+        version = SCHEMA_VERSION
+    return version
+
+
+def migrate_legacy_secrets():
+    """旧版本明文 API Key → secrets 存储，并从 config.json/DB 中清理。"""
+    row = query_one("SELECT value FROM settings WHERE key='llm_api_key'")
+    if row and str(row.get("value") or "").strip():
+        if not secrets.get_secret("llm_api_key"):
+            secrets.set_secret("llm_api_key", str(row["value"]).strip())
+        execute("DELETE FROM settings WHERE key='llm_api_key'")
+    if CONFIG_PATH.is_file():
+        try:
+            data = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        if isinstance(data, dict) and str(data.get("llm_api_key") or "").strip():
+            if not secrets.get_secret("llm_api_key"):
+                secrets.set_secret("llm_api_key", str(data["llm_api_key"]).strip())
+            data.pop("llm_api_key", None)
+            try:
+                tmp = CONFIG_PATH.with_suffix(".json.tmp")
+                tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+                tmp.replace(CONFIG_PATH)
+            except OSError:
+                pass
+
+
 def init_db():
     conn = get_conn()
     conn.executescript(SCHEMA)
+    _migrate(conn)
     conn.commit()
+    migrate_legacy_secrets()
 
 
 def now():
@@ -169,6 +236,8 @@ DEFAULT_SETTINGS = {
     "hendrix_name_window_path": "",
     # Cheat UI 本地源包目录（留空自动发现 ~/softwares/rpg-cheat-ui-*）
     "cheat_package_path": "",
+    # 首次启动向导完成版本（0 表示尚未完成）
+    "onboarding_version": "0",
 }
 
 
@@ -177,24 +246,33 @@ def get_settings():
     for r in query("SELECT key,value FROM settings"):
         if r["key"] in cfg:
             cfg[r["key"]] = r["value"]
+    # API Key 不再来自 DB/config.json，统一由 secrets 存储注入（仅后端内部使用）
+    cfg["llm_api_key"] = secrets.get_secret("llm_api_key")
     return cfg
 
 
 def save_settings(d):
     for k, v in d.items():
-        if k in DEFAULT_SETTINGS:
-            execute(
-                "INSERT INTO settings(key,value) VALUES(?,?) "
-                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                (k, "" if v is None else str(v)),
-            )
+        if k not in DEFAULT_SETTINGS:
+            continue
+        if k == "llm_api_key":
+            # 明文 Key 不写入 DB；非空时更新 secrets（显式清除由 settings API 处理）
+            if v not in (None, "") and str(v).strip():
+                secrets.set_secret("llm_api_key", str(v).strip())
+            continue
+        execute(
+            "INSERT INTO settings(key,value) VALUES(?,?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (k, "" if v is None else str(v)),
+        )
     write_config_file()
 
 
 def write_config_file():
-    """把当前全部设置同步写入 config.json（原子替换；文件含 API key，已加入 .gitignore）"""
+    """把非敏感设置同步写入 config.json（原子替换；不包含 API Key）"""
     try:
         cfg = get_settings()
+        cfg.pop("llm_api_key", None)
         tmp = CONFIG_PATH.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
         tmp.replace(CONFIG_PATH)
@@ -205,7 +283,7 @@ def write_config_file():
 def seed_settings_from_file():
     """启动时调用：DB 中缺失/为空的设置项从 config.json 恢复，返回恢复条数。
 
-    场景：data/translator.db 被删除重建、或把 config.json 拷到新机器。
+    兼容旧版 config.json 中残留的 llm_api_key：迁移到 secrets 并从文件清理。
     """
     if not CONFIG_PATH.is_file():
         return 0
@@ -213,9 +291,24 @@ def seed_settings_from_file():
         data = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return 0
+    if not isinstance(data, dict):
+        return 0
+    legacy_key = str(data.get("llm_api_key") or "").strip()
+    if legacy_key:
+        if not secrets.get_secret("llm_api_key"):
+            secrets.set_secret("llm_api_key", legacy_key)
+        data.pop("llm_api_key", None)
+        try:
+            tmp = CONFIG_PATH.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+            tmp.replace(CONFIG_PATH)
+        except OSError:
+            pass
     restored = 0
     for k, v in data.items():
-        if k not in DEFAULT_SETTINGS or not isinstance(v, str) or not v.strip():
+        if k == "llm_api_key" or k not in DEFAULT_SETTINGS:
+            continue
+        if not isinstance(v, str) or not v.strip():
             continue
         row = query_one("SELECT value FROM settings WHERE key=?", (k,))
         if row is None or not str(row["value"]).strip():

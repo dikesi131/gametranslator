@@ -1,5 +1,38 @@
 import { ElMessage } from 'element-plus'
 
+const TOKEN_KEY = 'gt_api_token'
+
+function captureToken() {
+  if (typeof window === 'undefined') return ''
+  try {
+    const url = new URL(window.location.href)
+    const incoming = url.searchParams.get('token')
+    if (incoming) {
+      window.sessionStorage.setItem(TOKEN_KEY, incoming)
+      url.searchParams.delete('token')
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash)
+    }
+    return window.sessionStorage.getItem(TOKEN_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
+const token = captureToken()
+
+function authHeaders(extra = {}) {
+  return {
+    ...(token ? { 'X-GT-Token': token } : {}),
+    ...extra,
+  }
+}
+
+export function authUrl(url) {
+  if (!token) return url
+  const sep = url.includes('?') ? '&' : '?'
+  return `${url}${sep}token=${encodeURIComponent(token)}`
+}
+
 async function handleRes(res) {
   if (!res.ok) {
     let msg = `${res.status} ${res.statusText}`
@@ -19,7 +52,8 @@ async function request(url, opts = {}) {
   try {
     res = await fetch(url, {
       method: opts.method || 'GET',
-      headers: opts.body !== undefined ? { 'Content-Type': 'application/json' } : {},
+      headers: authHeaders(
+        opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
     })
   } catch (e) {
@@ -33,7 +67,7 @@ async function upload(url, formData) {
   let res
   try {
     // 不设置 Content-Type，由浏览器自动携带 multipart boundary
-    res = await fetch(url, { method: 'POST', body: formData })
+    res = await fetch(url, { method: 'POST', headers: authHeaders(), body: formData })
   } catch (e) {
     ElMessage.error('网络错误: ' + e.message)
     throw e
@@ -48,4 +82,5 @@ export const api = {
   patch: (u, body) => request(u, { method: 'PATCH', body: body ?? {} }),
   del: (u) => request(u, { method: 'DELETE' }),
   upload,
+  authUrl,
 }

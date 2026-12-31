@@ -58,6 +58,19 @@ def list_entries(
     return {"total": total, "page": page, "size": size, "items": rows}
 
 
+@router.get("/projects/{pid}/entries/locate/{eid}")
+def locate_entry(pid: int, eid: int, size: int = 100):
+    row = db.query_one("SELECT id FROM entries WHERE id=? AND project_id=?", (eid, pid))
+    if not row:
+        raise HTTPException(404, "条目不存在")
+    size = max(1, min(int(size or 100), 1000))
+    before = db.query_one(
+        "SELECT COUNT(*) AS c FROM entries WHERE project_id=? AND id<=?", (pid, eid)
+    )["c"]
+    page = max(1, (int(before) + size - 1) // size)
+    return {"entry_id": eid, "page": page, "size": size}
+
+
 @router.get("/projects/{pid}/filters")
 def filters(pid: int):
     kinds = [

@@ -20,7 +20,7 @@
         </el-menu-item>
       </el-menu>
       <div class="aside-foot muted small">
-        Game Translator v0.1<br />RMMV / PGMMV / Unity
+        Game Translator v0.2<br />RMMV / PGMMV / Unity / Tyrano / Godot
       </div>
     </el-aside>
     <el-container>
@@ -28,17 +28,29 @@
         <router-view />
       </el-main>
     </el-container>
+    <TaskCenter />
+    <OnboardingWizard ref="onboardingRef" />
   </el-container>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import TaskCenter from './components/TaskCenter.vue'
+import OnboardingWizard from './components/OnboardingWizard.vue'
 
 const route = useRoute()
+const onboardingRef = ref(null)
 const activeMenu = computed(() =>
   route.path.startsWith('/project') ? '/' : '/' + (route.path.split('/')[1] || '')
 )
+
+function openOnboarding() {
+  onboardingRef.value?.open()
+}
+
+onMounted(() => window.addEventListener('gt-open-onboarding', openOnboarding))
+onUnmounted(() => window.removeEventListener('gt-open-onboarding', openOnboarding))
 </script>
 
 <style scoped>

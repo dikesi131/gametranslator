@@ -162,11 +162,45 @@
           </el-form-item>
         </template>
       </el-form>
+
+      <div v-if="injectPreview" class="inject-preview">
+        <el-alert
+          :type="injectPreview.errors?.length ? 'error' : 'info'"
+          :closable="false"
+          :title="`预览：写入 ${injectPreview.summary?.files || 0} 个文件（新增 ${injectPreview.summary?.new || 0}，修改 ${injectPreview.summary?.modified || 0}，无变化 ${injectPreview.summary?.unchanged || 0}），${injectPreview.entries_applied} 条译文`"
+        />
+        <div v-if="injectPreview.errors?.length" class="inject-errors small">
+          错误：{{ injectPreview.errors.join('；') }}
+        </div>
+        <el-table :data="injectPreview.files" size="small" border max-height="220" style="margin-top: 8px">
+          <el-table-column prop="path" label="目标文件" min-width="220" />
+          <el-table-column label="变更" width="90">
+            <template #default="{ row }">
+              <el-tag size="small" :type="row.action === 'new' ? 'success' : row.action === 'modified' ? 'warning' : 'info'">
+                {{ row.action === 'new' ? '新增' : row.action === 'modified' ? '修改' : '无变化' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="entries" label="条目" width="60" />
+          <el-table-column label="大小" width="130">
+            <template #default="{ row }">{{ fmtSize(row.size_before) }} → {{ fmtSize(row.size_after) }}</template>
+          </el-table-column>
+        </el-table>
+        <div v-if="injectForm.mode === 'game'" class="muted small" style="margin-top: 6px">
+          直接覆盖前会自动备份涉及的文件，并可在「回填历史」一键回滚。
+        </div>
+      </div>
+
       <template #footer>
+        <el-button size="small" text @click="showHistory = true">历史回填记录</el-button>
         <el-button @click="showInject = false">取消</el-button>
-        <el-button type="primary" :loading="injecting" @click="doInject">执行回填</el-button>
+        <el-button :loading="previewLoading" @click="doPreview">预览变更</el-button>
+        <el-button type="primary" :loading="injecting" :disabled="!injectPreview"
+                   @click="doInject">确认执行回填</el-button>
       </template>
     </el-dialog>
+
+    <InjectHistoryDialog v-model="showHistory" :project-id="current?.id || 0" @rolled-back="load" />
 
     <!-- 资源提取（CG/音频/视频） -->
     <el-dialog v-model="showMedia" title="提取游戏资源（CG / 音频 / 视频）" width="580px"
@@ -343,13 +377,14 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox, ElNotification } from 'element-plus'
 import { api } from '../api'
 import CheatDialog from '../components/CheatDialog.vue'
 import ImportDialog from '../components/ImportDialog.vue'
 import NamesDialog from '../components/NamesDialog.vue'
+import InjectHistoryDialog from '../components/InjectHistoryDialog.vue'
 
 const router = useRouter()
 const projects = ref([])
@@ -360,6 +395,9 @@ const creating = ref(false)
 const form = ref({ name: '', game_dir: '' })
 const showInject = ref(false)
 const injecting = ref(false)
+const previewLoading = ref(false)
+const injectPreview = ref(null)
+const showHistory = ref(false)
 const injectForm = ref({
   mode: 'patch', out_dir: '',
   formats: ['autotranslator'], font_ttf: '', font_names: '', lang: 'zh-CN',
@@ -534,7 +572,7 @@ async function runtimeCoverage() {
 }
 
 function downloadUncovered() {
-  window.open(`/api/projects/${runtimeProject.value.id}/runtime/coverage?format=csv`, '_blank')
+  window.open(api.authUrl(`/api/projects/${runtimeProject.value.id}/runtime/coverage?format=csv`), '_blank')
 }
 
 async function loadRuntimeStatus() {
@@ -685,20 +723,37 @@ async function create() {
 async function extract(row) {
   extracting.value = row.id
   try {
-    const r = await api.post(`/api/projects/${row.id}/extract`)
-    ElNotification({
-      title: '提取完成',
-      message: `共 ${r.extracted} 条（新增 ${r.new}，更新 ${r.updated_existing}）${r.meta?.game_title ? ' · ' + r.meta.game_title : ''}`,
-      type: 'success',
-    })
-    await load()
-  } catch { /* 已提示 */ } finally {
-    extracting.value = 0
-  }
+    const job = await api.post(`/api/projects/${row.id}/extract/start`)
+    const timer = setInterval(async () => {
+      try {
+        const j = await api.get(`/api/tasks/${job.id}`)
+        if (j.running) return
+        clearInterval(timer)
+        extracting.value = 0
+        if (j.status === 'failed' || j.error) {
+          ElNotification({ title: '提取失败', message: j.error || '未知错误', type: 'error', duration: 0 })
+        } else if (j.status === 'cancelled') {
+          ElMessage.info('提取任务已取消')
+        } else {
+          const r = j.result || {}
+          ElNotification({
+            title: '提取完成',
+            message: `共 ${r.extracted || 0} 条（新增 ${r.new || 0}，更新 ${r.updated_existing || 0}）${r.meta?.game_title ? ' · ' + r.meta.game_title : ''}`,
+            type: 'success',
+          })
+          await load()
+        }
+      } catch {
+        clearInterval(timer)
+        extracting.value = 0
+      }
+    }, 800)
+  } catch { /* 已提示 */ extracting.value = 0 }
 }
 
 function openInject(row) {
   current.value = row
+  injectPreview.value = null
   injectForm.value = {
     mode: 'patch', out_dir: '',
     formats: ['autotranslator'], font_ttf: '', font_names: '', lang: 'zh-CN',
@@ -707,29 +762,50 @@ function openInject(row) {
   showInject.value = true
 }
 
+function injectPayload() {
+  const body = { mode: injectForm.value.mode }
+  if (injectForm.value.mode === 'patch' && injectForm.value.out_dir.trim()) {
+    body.out_dir = injectForm.value.out_dir.trim()
+  }
+  if (isUnity.value) {
+    body.options = {
+      formats: injectForm.value.formats,
+      lang: injectForm.value.lang.trim() || 'zh-CN',
+    }
+    if (injectForm.value.formats.includes('font')) {
+      body.options.font_ttf = injectForm.value.font_ttf.trim()
+      body.options.font_names = injectForm.value.font_names.trim()
+    }
+  }
+  if (isTyrano.value) {
+    body.options = { layout: injectForm.value.tyrano_layout }
+  }
+  return body
+}
+
+async function doPreview() {
+  previewLoading.value = true
+  injectPreview.value = null
+  try {
+    injectPreview.value = await api.post(
+      `/api/projects/${current.value.id}/inject/preview`, injectPayload())
+    if (injectPreview.value.errors?.length) {
+      ElMessage.warning('预览发现错误，请先修复后再执行')
+    }
+  } catch { /* 已提示 */ } finally {
+    previewLoading.value = false
+  }
+}
+
 async function doInject() {
+  if (injectPreview.value?.errors?.length) {
+    return ElMessage.warning('预览存在错误，无法执行回填')
+  }
   injecting.value = true
   try {
-    const body = { mode: injectForm.value.mode }
-    if (injectForm.value.mode === 'patch' && injectForm.value.out_dir.trim()) {
-      body.out_dir = injectForm.value.out_dir.trim()
-    }
-    if (isUnity.value) {
-      body.options = {
-        formats: injectForm.value.formats,
-        lang: injectForm.value.lang.trim() || 'zh-CN',
-      }
-      if (injectForm.value.formats.includes('font')) {
-        body.options.font_ttf = injectForm.value.font_ttf.trim()
-        body.options.font_names = injectForm.value.font_names.trim()
-      }
-    }
-    if (isTyrano.value) {
-      body.options = { layout: injectForm.value.tyrano_layout }
-    }
-    const r = await api.post(`/api/projects/${current.value.id}/inject`, body)
+    const r = await api.post(`/api/projects/${current.value.id}/inject`, injectPayload())
     showInject.value = false
-    let msg = `写入 ${r.files_written.length} 个文件 / ${r.entries_applied} 条译文 → ${r.out_dir}`
+    let msg = `写入 ${r.files_written?.length || 0} 个文件 / ${r.entries_applied} 条译文 → ${r.out_dir}`
     const st = r.strategies || {}
     if (st.static) {
       msg += `\n静态补丁：替换 ${st.static.replacements} 处（${st.static.files.length} 个文件），${st.static.skipped_unequal} 条因不等长跳过`
@@ -737,20 +813,24 @@ async function doInject() {
     if (st.font && st.font.replaced) {
       msg += `\n字体替换：${st.font.replaced.length} 处`
     }
-    if (r.errors.length) msg += `\n错误: ${r.errors.join('; ')}`
+    if (r.verify) msg += `\n验证：${r.verify.ok ? '通过' : '未通过'}`
+    if (r.operation_id) msg += `\n操作 #${r.operation_id}`
+    if (r.backup) msg += '\n已自动备份，可在「回填记录」中回滚'
+    if (r.errors?.length) msg += `\n错误: ${r.errors.join('; ')}`
     ElNotification({
-      title: '回填完成',
+      title: r.verify?.ok === false ? '回填完成但验证未通过' : '回填完成',
       message: msg,
-      type: r.errors.length ? 'warning' : 'success',
+      type: r.errors?.length || r.verify?.ok === false ? 'warning' : 'success',
       duration: 0,
     })
+    await load()
   } catch { /* 已提示 */ } finally {
     injecting.value = false
   }
 }
 
 function doExport(row, format) {
-  window.open(`/api/projects/${row.id}/export?format=${format}`, '_blank')
+  window.open(api.authUrl(`/api/projects/${row.id}/export?format=${format}`), '_blank')
 }
 
 async function remove(row) {
@@ -763,6 +843,10 @@ async function remove(row) {
   ElMessage.success('已删除')
   await load()
 }
+
+watch(injectForm, () => {
+  injectPreview.value = null
+}, { deep: true })
 
 onMounted(load)
 onUnmounted(stopMediaPoll)

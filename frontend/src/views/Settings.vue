@@ -3,6 +3,7 @@
     <div class="page-head">
       <h2>设置</h2>
       <div>
+        <el-button @click="openOnboarding">首次启动向导</el-button>
         <el-button :loading="testing" @click="test">测试连接</el-button>
         <el-button type="primary" :loading="saving" @click="save">保存</el-button>
       </div>
@@ -22,7 +23,13 @@
         </el-form-item>
         <el-form-item label="API Key">
           <el-input v-model="form.llm_api_key" type="password" show-password
-                    placeholder="本地 Ollama 可留空" />
+                    :placeholder="apiKeySet ? `已保存（${apiKeyMasked}），留空不修改` : '本地 Ollama 可留空'" />
+          <el-button v-if="apiKeySet" size="small" text type="danger"
+                     style="margin-left: 8px" @click="clearApiKey">清除已保存 Key</el-button>
+          <div class="muted small" style="width: 100%">
+            存储方式：{{ secretStorage === 'keyring' ? '系统密钥链' : '本地权限文件 (0600)' }}；
+            API Key 不会写入 config.json 或数据库。
+          </div>
         </el-form-item>
         <el-form-item label="模型名">
           <el-input v-model="form.llm_model" placeholder="如 deepseek-chat / sakura:14b / gpt-4o-mini" />
@@ -175,6 +182,10 @@ const defaultPrompt = ref('')
 const saving = ref(false)
 const testing = ref(false)
 const testingFallback = ref(false)
+const apiKeySet = ref(false)
+const apiKeyMasked = ref('')
+const secretStorage = ref('file')
+const clearApiKeyRequested = ref(false)
 
 // 内置语言选项（下拉支持手动输入其他语言）
 const LANGS = ['英语', '简体中文', '繁体中文', '日语', '韩语']
@@ -227,20 +238,40 @@ function applyPreset(p) {
   if (p.model) form.value.llm_model = p.model
 }
 
+function openOnboarding() {
+  window.dispatchEvent(new CustomEvent('gt-open-onboarding'))
+}
+
+function clearApiKey() {
+  clearApiKeyRequested.value = true
+  apiKeySet.value = false
+  form.value.llm_api_key = ''
+  ElMessage.info('保存设置后将清除已存储的 API Key')
+}
+
 function settingsPayload() {
   // 数组字段后端存为逗号分隔字符串
-  return {
+  const payload = {
     ...form.value,
     skip_kinds: (form.value.skip_kinds || []).join(','),
     fallback_enabled: form.value.fallback_enabled ? '1' : '0',
     fallback_providers: (form.value.fallback_providers || []).join(','),
   }
+  if (clearApiKeyRequested.value && !payload.llm_api_key) {
+    payload.clear_llm_api_key = true
+  }
+  return payload
 }
 
 async function save() {
   saving.value = true
   try {
-    await api.put('/api/settings', { settings: settingsPayload() })
+    const r = await api.put('/api/settings', { settings: settingsPayload() })
+    apiKeySet.value = Boolean(r.llm_api_key_set)
+    apiKeyMasked.value = r.llm_api_key_masked || ''
+    secretStorage.value = r.secret_storage || 'file'
+    clearApiKeyRequested.value = false
+    form.value.llm_api_key = ''
     ElMessage.success('已保存')
   } finally {
     saving.value = false
@@ -281,8 +312,11 @@ async function testFallback() {
 onMounted(async () => {
   const cfg = await api.get('/api/settings')
   defaultPrompt.value = cfg.default_system_prompt || ''
+  apiKeySet.value = Boolean(cfg.llm_api_key_set)
+  apiKeyMasked.value = cfg.llm_api_key_masked || ''
+  secretStorage.value = cfg.secret_storage || 'file'
   for (const k of Object.keys(form.value)) {
-    if (k === 'skip_kinds' || k === 'fallback_enabled' || k === 'fallback_providers') continue
+    if (k === 'skip_kinds' || k === 'fallback_enabled' || k === 'fallback_providers' || k === 'llm_api_key') continue
     if (cfg[k] !== undefined && cfg[k] !== '') form.value[k] = k === 'llm_temperature' || k === 'batch_size' || k === 'concurrency' ? Number(cfg[k]) : cfg[k]
   }
   form.value.skip_kinds = (cfg.skip_kinds || '').split(',').map((s) => s.trim()).filter(Boolean)

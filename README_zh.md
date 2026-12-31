@@ -36,6 +36,10 @@ uv run ty check backend             # 类型检查
 > 独立部署提示：RMMV 提取脚本已内置于仓库；Unity 提取需自行下载 [AssetStudioMod](https://github.com/aelurum/AssetStudioMod) CLI 并在「设置 → 引擎工具」填写路径（或放入工作区 `tools/04-Unity/`）；IL2CPP 静态提取另需 [Il2CppDumper](https://github.com/Perfare/Il2CppDumper)（可执行文件或 .dll + dotnet，同样可放 `tools/04-Unity/` 自动发现）；Godot PCK 读写为内置纯 Python，无外部依赖。
 >
 > 跨平台提示：`uv sync` 会从 `vendor/` 安装当前平台对应的 `pgmdec` 轮子（Linux x86_64 / Windows x64，CPython 3.11）。Linux/macOS 做 Unity 静态提取需官方 AssetStudioMod CLI（net10 构建）+ .NET 10 Runtime；Linux 下 Il2CppDumper 可用 .dll 版配合 dotnet 运行（在设置填写 dotnet 路径）。BepInEx/XUnity AutoTranslator 运行时补丁仅支持 Windows；Linux 原生请用等长/字体静态方案，或用 Proton 运行游戏。
+>
+> 安全与首次启动：首次运行会显示设置向导并检测外部工具；API Key 优先存入系统密钥链（未安装 keyring 时回退到权限 0600 的 `secrets.json`），不会写入 `config.json`/数据库。本地服务只监听 `127.0.0.1`，启动器会生成随机 API token 并通过浏览器 URL 传入，其他网页无法直接调用本机接口。
+>
+> 发布打包：`uv run python scripts/build_release.py` 生成源码发布 zip（含 `frontend/dist` 与许可证，排除 `config.json`/`data/`）；安装 PyInstaller 后在 Windows 上运行可额外生成免安装便携包（`portable.flag` 将数据保存在程序同级 `data/`）。GitHub Actions `release.yml` 提供 Linux 测试与 Windows 便携包构建模板。
 
 ## 使用流程
 
@@ -58,6 +62,9 @@ uv run ty check backend             # 类型检查
 7. **导出**：CSV（带 BOM，Excel 直开）/ JSON（含定位信息）/ **MTool 格式**（`{"原文": "译文"}` JSON；仅非 Unity 项目显示——MTool 不支持 Unity）/ **Hendrix CSV**（RPG Maker MV/MZ 的 `game_messages.csv`）
 8. **运行时汉化（Hendrix，RPG Maker MV/MZ）**：项目页面板把译文合并进现有 `game_messages.csv`，并通过 `tools/01-RPGMaker/scripts/install_rpgmaker_tools.py` 安装/检查/卸载**本机提供的** Hendrix 插件。付费插件不会被打包或随补丁分发；路径可在「设置 → 引擎工具」配置。**覆盖率检查**会统计精确匹配 + Partial Matching 命中，列出未覆盖样例（残留日文），并可导出未覆盖 CSV。
 9. **帮助手册**（左侧菜单）：面向新手的完整指南——汉化流程总览、快速上手、工作台快捷键、术语表/翻译记忆、资源提取、各引擎回填产物的部署与运行汉化版游戏的方法、常见问题
+10. **项目流程概览与后台任务**：工作台顶部显示「提取 → 翻译 → 校对 → QA → 回填」步骤和推荐下一步；右上角后台任务中心统一显示提取/翻译/资源提取进度，支持取消与错误查看
+11. **回填预览 / 验证 / 回滚**：回填前先「预览变更」（目标文件、新增/修改/无变化、条目数、错误）；直接覆盖游戏前自动备份涉及文件，执行后进行引擎级验证，并可在「回填历史」一键回滚
+12. **跨引擎质量检查（QA）**：检查译文与原文相同、残留假名、控制符/占位符不一致、术语表漏用、同原文多译法、译文异常增长、首尾空白异常和未翻译条目；支持分类/级别过滤、跳转条目和导出 CSV
 
 ## 架构
 
@@ -80,7 +87,11 @@ translator/
 │   │   └── godot/            #   Godot：纯 Python PCK 解析/流式重打包 + PCK 内 .ks/JSON 提取回填
 │   ├── inventory.py          # 游戏库扫描：引擎 + 汉化状态识别（含 Cheat UI 版本）
 │   ├── importer.py           # 导入 MTool JSON / game_messages.csv / TSV
-│   ├── cheat/                # 作弊：内置 Translator Cheat UI 增强版（vendored MIT）安装 + MV/MZ 存档编辑（LZString/zlib）
+│   ├── cheat/                # 作弊：内置 Translator Cheat UI 增强版（vendored MIT）安装 + MV/MZ / Unity ES3 存档编辑
+│   ├── inject_ops.py         # 回填预览/验证/自动备份/一键回滚
+│   ├── qa.py                 # 跨引擎翻译质量检查规则
+│   ├── jobs.py               # 统一后台任务管理（进度/取消/错误）
+│   ├── paths.py / secrets.py / local_auth.py  # 路径、密钥存储、本地 API token 鉴权
 │   ├── media/                  # 资源提取核心（CG/音频/视频，三引擎分发，CLI 与工作台 API 共用）
 │   ├── translate/            # 翻译提供商适配层（OpenAI 兼容 + 免费网页接口降级）
 │   └── api/                  # REST 路由：projects/entries/glossary/translate/media/runtime/cheat/names/imports/inventory/settings
@@ -209,7 +220,8 @@ uv run python scripts/media_extract.py <游戏目录> -o <输出> --kinds cg,aud
 
 - **E2E 12 步**（自动拉起隔离后端实例 + 模拟 LLM，无需真实 API key）：设置连通 → 建项目/引擎识别 → 提取 → 筛选 → 人工翻译 → 术语表 → 批量机翻（并发）→ 统计/CSV → 回填 → 内容逐项验证（指令链扩展、索引位移、紧凑格式）→ 补丁回读 → 翻译记忆命中
 - **引擎集成**：PGMMV 解密/回填/letterLayout 扩充；Unity AutoTranslator 缓存格式/等长补丁/字体替换全链路、IL2CPP DummyDll 编排与缓存；Tyrano asar 读写/重打包；Godot PCK 解析/流式重打包/`.ks`+JSON 提取回填；资源提取三引擎（含真实游戏条件冒烟，未设置环境变量时自动跳过）
-- **作弊**：Cheat UI 增强版状态/安装/dry-run/强制升级/卸载隔离；回想/事件扫描、单个执行与当前地图批量满足条件/去重快照恢复/已解锁未解锁筛选；存档备份/自动备份/恢复/清理；ValueLocks 角色敌人全数值锁与持久化；数据库结构化扩展与原始 JSON override；MV/MZ 离线存档读取/编辑/备份/恢复（含 Node JS 逻辑测试）
+- **作弊**：Cheat UI 增强版状态/安装/dry-run/强制升级/卸载隔离；回想/事件扫描、单个执行与当前地图批量满足条件/去重快照恢复/已解锁未解锁筛选；存档备份/自动备份/恢复/清理；ValueLocks 角色敌人全数值锁与持久化；数据库结构化扩展与原始 JSON override；MV/MZ 与 Unity ES3 离线存档读取/编辑/备份/恢复
+- **产品化**：本地 API token 鉴权/Host 校验、API Key 密钥存储与 config 脱敏、首次启动/外部工具检测、回填预览/验证/自动备份/一键回滚、跨引擎 QA 与 CSV、项目流程概览/下一步建议、统一后台任务进度与取消、发布打包脚本
 - **API**：目录浏览、MTool 导出、术语批量导入冲突裁决、设置持久化、资源提取后台任务
 
 ## 依赖管理（uv）

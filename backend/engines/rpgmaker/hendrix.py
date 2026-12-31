@@ -227,8 +227,13 @@ def _first_file(*candidates):
 
 
 def find_installer(settings):
+    packaged = (
+        Path(__file__).resolve().parents[2] / "cheat" / "vendor" / "install_rpgmaker_tools.py"
+    )
     return _first_file(
         (settings or {}).get("rpgmaker_installer_path"),
+        os.environ.get("GT_RPGMAKER_INSTALLER"),
+        packaged,
         WORKSPACE / "tools" / "01-RPGMaker" / "scripts" / "install_rpgmaker_tools.py",
         Path.home() / "softwares" / "install_rpgmaker_tools.py",
     )

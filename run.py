@@ -9,9 +9,11 @@
 """
 
 import os
+import secrets
 import sys
 import threading
 import webbrowser
+from urllib.parse import quote
 
 
 def main():
@@ -21,12 +23,23 @@ def main():
         port = int(args[args.index("--port") + 1])
     open_browser = "--no-browser" not in args
     reload = "--reload" in args
+    token = (os.environ.get("GT_API_TOKEN") or "").strip() or secrets.token_urlsafe(24)
+    os.environ["GT_API_TOKEN"] = token
 
     import uvicorn
 
+    url = f"http://127.0.0.1:{port}/?token={quote(token)}"
     if open_browser:
-        threading.Timer(1.2, lambda: webbrowser.open(f"http://127.0.0.1:{port}")).start()
-    uvicorn.run("backend.main:app", host="127.0.0.1", port=port, reload=reload)
+        threading.Timer(1.2, lambda: webbrowser.open(url)).start()
+    else:
+        print(f"请打开浏览器访问: {url}")
+    frozen = bool(getattr(sys, "frozen", False))
+    if frozen and not reload:
+        from backend.main import app
+
+        uvicorn.run(app, host="127.0.0.1", port=port)
+    else:
+        uvicorn.run("backend.main:app", host="127.0.0.1", port=port, reload=reload)
 
 
 if __name__ == "__main__":
