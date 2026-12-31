@@ -154,6 +154,9 @@ DEFAULT_SETTINGS = {
     "system_prompt": "",  # 留空 = 使用翻译器内置默认提示词
     # 批量机翻跳过的分类（代码/插件指令等非玩家可见文本，节省模型额度；显式勾选不受限）
     "skip_kinds": "script,plugin_command,comment,note",
+    # LLM 失败/拒译后的免费接口降级（无需 API key，默认开启）
+    "fallback_enabled": "1",
+    "fallback_providers": "bing,mymemory,google",
     # AssetStudioMod CLI 路径（Unity 提取依赖；留空自动发现 tools/04-Unity/）
     "assetstudio_cli_path": "",
 }

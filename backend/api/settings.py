@@ -6,6 +6,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from .. import db
+from ..translate.free_web import FallbackChain, fallback_enabled
 from ..translate.openai_compat import DEFAULT_SYSTEM_PROMPT, OpenAICompatTranslator
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
@@ -53,3 +54,18 @@ def test_settings(body: SettingsBody | None = None):
         return {"ok": True, "latency_ms": int((time.time() - t0) * 1000), "sample": result.get(1)}
     except Exception as exc:
         return {"ok": False, "latency_ms": int((time.time() - t0) * 1000), "error": str(exc)[:500]}
+
+
+@router.post("/test-fallback")
+def test_fallback(body: SettingsBody | None = None):
+    """用一句样例文本逐家测试免费接口；不写库。"""
+    cfg = db.get_settings()
+    if body and body.settings:
+        cfg.update({k: v for k, v in body.settings.items() if v is not None})
+    if not fallback_enabled(cfg):
+        return {"ok": False, "error": "免费接口降级已关闭", "results": []}
+    chain = FallbackChain(names=cfg.get("fallback_providers"))
+    results = chain.probe(
+        "こんにちは、世界！", cfg.get("src_lang", "日语"), cfg.get("tgt_lang", "简体中文")
+    )
+    return {"ok": any(r["ok"] for r in results), "results": results}

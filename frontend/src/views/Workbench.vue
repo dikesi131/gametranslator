@@ -123,6 +123,11 @@
         <span v-if="job?.tm_hits">（记忆命中 {{ job.tm_hits }}）</span>
         <span v-if="job?.failed" class="err">，失败 {{ job.failed }}</span>
       </p>
+      <p v-if="job?.fallback_done || job?.fallback_failed" class="muted small">
+        免费接口降级：成功 {{ job.fallback_done || 0 }} 条
+        <span v-if="job?.fallback_failed" class="err">，失败 {{ job.fallback_failed }}</span>
+        <span v-if="job?.fallback_only">（未配置 LLM，全部走免费接口）</span>
+      </p>
       <p v-if="job?.skipped" class="muted small">已按「设置 → 机翻跳过分类」排除 {{ job.skipped }} 条（不消耗额度）</p>
       <p v-if="job?.last_error" class="err small">最近错误: {{ job.last_error }}</p>
       <p v-if="job?.error" class="err small">任务错误: {{ job.error }}</p>

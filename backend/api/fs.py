@@ -25,37 +25,47 @@ def _game_hint(d: Path):
     return None
 
 
-@router.get("/list")
-def list_dirs(path: str = ""):
-    """path 为空 → 返回盘符/根；否则返回该目录的子目录列表（含游戏标记）"""
-    if not path:
-        roots = []
-        if sys.platform == "win32":
-            for letter in string.ascii_uppercase:
-                root = Path(f"{letter}:\\")
-                if root.exists():
-                    roots.append({"name": f"{letter}:\\", "path": str(root), "game": None})
-        else:
-            roots.append({"name": "/", "path": "/", "game": None})
-        return {"path": "", "parent": None, "dirs": roots}
-
-    p = Path(path)
-    if not p.is_dir():
-        raise HTTPException(400, f"目录不存在: {path}")
+def _list_children(p: Path):
     try:
         children = sorted(
             (c for c in p.iterdir() if c.is_dir()),
             key=lambda x: x.name.lower(),
         )
     except PermissionError as exc:
-        raise HTTPException(403, f"无权访问目录: {path}") from exc
+        raise HTTPException(403, f"无权访问目录: {p}") from exc
     except OSError as exc:
         raise HTTPException(400, f"读取目录失败: {exc}") from exc
 
-    dirs = []
-    for c in children:
-        if c.name.startswith(SKIP_PREFIX):
-            continue
-        dirs.append({"name": c.name, "path": str(c), "game": _game_hint(c)})
-    parent = str(p.parent) if p.parent != p else ""
-    return {"path": str(p), "parent": parent, "dirs": dirs}
+    return [
+        {"name": c.name, "path": str(c), "game": _game_hint(c)}
+        for c in children
+        if not c.name.startswith(SKIP_PREFIX)
+    ]
+
+
+@router.get("/list")
+def list_dirs(path: str = ""):
+    """path 为空 → Windows 返回盘符列表，其他系统从用户 home 开始。"""
+    if not path:
+        if sys.platform == "win32":
+            roots = []
+            for letter in string.ascii_uppercase:
+                root = Path(f"{letter}:\\")
+                if root.exists():
+                    roots.append({"name": f"{letter}:\\", "path": str(root), "game": None})
+            return {"path": "", "parent": None, "dirs": roots}
+        home = Path.home()
+        return {
+            "path": str(home),
+            "parent": str(home.parent),
+            "dirs": _list_children(home),
+        }
+
+    p = Path(path)
+    if not p.is_dir():
+        raise HTTPException(400, f"目录不存在: {path}")
+    return {
+        "path": str(p),
+        "parent": str(p.parent) if p.parent != p else "",
+        "dirs": _list_children(p),
+    }

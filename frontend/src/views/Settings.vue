@@ -73,6 +73,36 @@
     </el-card>
 
     <el-card shadow="never" style="max-width: 860px; margin-top: 12px">
+      <template #header>翻译降级（免费接口）</template>
+      <el-form label-width="130px">
+        <el-form-item label="自动降级">
+          <el-switch v-model="form.fallback_enabled" />
+          <span class="muted small" style="margin-left: 8px">
+            LLM 失败/拒译时改用免费接口；未配置 LLM 时也可直接机翻
+          </span>
+        </el-form-item>
+        <el-form-item label="启用接口">
+          <el-checkbox-group v-model="form.fallback_providers">
+            <el-checkbox value="bing">Bing</el-checkbox>
+            <el-checkbox value="mymemory">MyMemory</el-checkbox>
+            <el-checkbox value="google">Google</el-checkbox>
+          </el-checkbox-group>
+          <div class="muted small">
+            固定按 Bing → MyMemory → Google 顺序尝试；无需 API key，可能限流。
+            Google 在部分网络不可用。
+          </div>
+        </el-form-item>
+        <el-form-item label=" ">
+          <el-button :loading="testingFallback" @click="testFallback">测试免费接口</el-button>
+        </el-form-item>
+        <div class="muted small">
+          降级会把待翻译文本发送到 Microsoft/Google/MyMemory 等第三方公开接口；
+          术语表在降级译文中不生效。可随时关闭。
+        </div>
+      </el-form>
+    </el-card>
+
+    <el-card shadow="never" style="max-width: 860px; margin-top: 12px">
       <template #header>引擎工具</template>
       <el-form label-width="130px">
         <el-form-item label="AssetStudioMod">
@@ -94,12 +124,15 @@ const form = ref({
   llm_base_url: '', llm_api_key: '', llm_model: '', llm_temperature: 0.3,
   src_lang: '日语', tgt_lang: '简体中文', batch_size: 10, concurrency: 3,
   skip_kinds: ['script', 'plugin_command', 'comment', 'note'],
+  fallback_enabled: true,
+  fallback_providers: ['bing', 'mymemory', 'google'],
   assetstudio_cli_path: '',
   system_prompt: '',
 })
 const defaultPrompt = ref('')
 const saving = ref(false)
 const testing = ref(false)
+const testingFallback = ref(false)
 
 // 内置语言选项（下拉支持手动输入其他语言）
 const LANGS = ['英语', '简体中文', '繁体中文', '日语', '韩语']
@@ -151,8 +184,13 @@ function applyPreset(p) {
 }
 
 function settingsPayload() {
-  // skip_kinds 前端为数组，后端存逗号分隔字符串
-  return { ...form.value, skip_kinds: (form.value.skip_kinds || []).join(',') }
+  // 数组字段后端存为逗号分隔字符串
+  return {
+    ...form.value,
+    skip_kinds: (form.value.skip_kinds || []).join(','),
+    fallback_enabled: form.value.fallback_enabled ? '1' : '0',
+    fallback_providers: (form.value.fallback_providers || []).join(','),
+  }
 }
 
 async function save() {
@@ -179,13 +217,33 @@ async function test() {
   }
 }
 
+async function testFallback() {
+  testingFallback.value = true
+  try {
+    const r = await api.post('/api/settings/test-fallback', { settings: settingsPayload() })
+    const lines = (r.results || []).map((x) =>
+      `${x.provider}: ${x.ok ? `OK ${x.latency_ms}ms · ${x.sample}` : `失败 ${x.error}`}`)
+    ElNotification({
+      title: r.ok ? '免费接口可用' : '免费接口不可用',
+      message: lines.join('\n') || r.error || '没有启用的接口',
+      type: r.ok ? 'success' : 'error',
+      duration: 0,
+    })
+  } finally {
+    testingFallback.value = false
+  }
+}
+
 onMounted(async () => {
   const cfg = await api.get('/api/settings')
   defaultPrompt.value = cfg.default_system_prompt || ''
   for (const k of Object.keys(form.value)) {
-    if (k === 'skip_kinds') continue
+    if (k === 'skip_kinds' || k === 'fallback_enabled' || k === 'fallback_providers') continue
     if (cfg[k] !== undefined && cfg[k] !== '') form.value[k] = k === 'llm_temperature' || k === 'batch_size' || k === 'concurrency' ? Number(cfg[k]) : cfg[k]
   }
   form.value.skip_kinds = (cfg.skip_kinds || '').split(',').map((s) => s.trim()).filter(Boolean)
+  form.value.fallback_enabled = cfg.fallback_enabled !== '0'
+  form.value.fallback_providers = (cfg.fallback_providers || 'bing,mymemory,google')
+    .split(',').map((s) => s.trim()).filter(Boolean)
 })
 </script>

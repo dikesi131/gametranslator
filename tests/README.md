@@ -23,6 +23,7 @@ uv run python tests/test_e2e.py
 | `test_unity.py` | AutoTranslator 缓存、识别/启发式、等长补丁、真实游戏注入 |
 | `test_media.py` | RMMV 加解密、PGMMV 明文透传、真实游戏 CG 导出 |
 | `test_media_api.py` | 资源提取后台任务 API |
+| `test_free_web.py` | 免费翻译 provider 解析、占位符保护、拒译识别、链式降级（默认不联网） |
 
 ## 环境变量
 
@@ -35,6 +36,7 @@ uv run python tests/test_e2e.py
 | `GT_TEST_PGMMV_GAME` | 加密的 PGMMV 游戏根目录 |
 | `GT_TEST_TYRANO_GAME` | asar 版 Tyrano 游戏根目录 |
 | `GT_TEST_FONT` | 字体替换测试用的 TTF/TTC 路径 |
+| `GT_TEST_ONLINE` | 设为 `1` 时允许 `test_free_web.py` 做一次真实免费接口冒烟 |
 
 示例（路径按本机实际情况替换，仅当前 shell 生效）：
 

@@ -17,9 +17,7 @@ from _server import FIXTURE_PGMMV, ROOT, TestServer, ensure_fixtures
 OUT = FIXTURE_PGMMV.parent / "pgmmv_out"
 
 # 真实 PGMMV 游戏（Twofish 加密）路径只从环境变量读取，不写入仓库；存在时做解密冒烟（只读）
-REAL_GAME = (
-    Path(os.environ["GT_TEST_PGMMV_GAME"]) if os.environ.get("GT_TEST_PGMMV_GAME") else None
-)
+REAL_GAME = Path(os.environ["GT_TEST_PGMMV_GAME"]) if os.environ.get("GT_TEST_PGMMV_GAME") else None
 
 
 def main():
@@ -111,9 +109,7 @@ def main():
         print("[5] 补丁回读往返 OK")
 
     # 6. 真实加密游戏冒烟测试（本机存在该游戏时才跑，全程只读）
-    if REAL_GAME is not None and (
-        REAL_GAME / "Resources" / "data" / "project.json"
-    ).is_file():
+    if REAL_GAME is not None and (REAL_GAME / "Resources" / "data" / "project.json").is_file():
         sys.path.insert(0, str(ROOT))
         from backend.engines.pgmmv import crypto
         from backend.engines.pgmmv.adapter import PgmmvAdapter

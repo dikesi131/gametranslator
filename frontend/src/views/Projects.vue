@@ -62,7 +62,7 @@
     <el-dialog v-model="showCreate" title="新建项目" width="540px">
       <el-form label-width="90px">
         <el-form-item label="游戏目录">
-          <el-input v-model="form.game_dir" placeholder="游戏根目录，如 D:\game_translate\games\MyGame\original">
+          <el-input v-model="form.game_dir" placeholder="游戏根目录，如 /home/user/games/MyGame/original 或 D:\games\MyGame\original">
             <template #append>
               <el-button @click="openBrowse"><el-icon><FolderOpened /></el-icon>浏览</el-button>
             </template>
@@ -85,7 +85,7 @@
         <el-button size="small" :disabled="browseLoading" @click="loadDir(browse.parent ?? '')">
           <el-icon><Top /></el-icon>上级
         </el-button>
-        <el-input v-model="pathInput" size="small" placeholder="输入路径回车跳转；清空回车回盘符列表"
+        <el-input v-model="pathInput" size="small" placeholder="输入路径回车跳转；清空回车回主目录 / 盘符列表"
                   @keyup.enter="loadDir(pathInput)" />
         <el-button size="small" type="primary" plain @click="loadDir(pathInput)">跳转</el-button>
       </div>
@@ -256,11 +256,19 @@ const mediaForm = ref({ kinds: ['cg', 'audio', 'video'], out_dir: '', audio_form
 const mediaJob = ref({ running: false, stage: '', done: 0, total: 0, error: null, report: null })
 let mediaPoll = null
 
+function parentDir(p) {
+  const clean = (p || '').replace(/[\\/]+$/, '')
+  const i = Math.max(clean.lastIndexOf('\\'), clean.lastIndexOf('/'))
+  return i >= 0 ? clean.slice(0, i) : '.'
+}
+function joinPath(parent, name) {
+  const sep = parent.includes('\\') ? '\\' : '/'
+  return `${parent}${sep}${name}`
+}
+
 const mediaDefaultOut = computed(() => {
   if (!current.value) return ''
-  const g = current.value.game_dir.replace(/[\\/]+$/, '')
-  const parent = g.slice(0, Math.max(g.lastIndexOf('\\'), g.lastIndexOf('/')))
-  return `${parent}\\media`
+  return joinPath(parentDir(current.value.game_dir), 'media')
 })
 const mediaPct = computed(() =>
   mediaJob.value.total
@@ -347,9 +355,7 @@ async function stopMedia() {
 
 const defaultOutDir = computed(() => {
   if (!current.value) return ''
-  const g = current.value.game_dir.replace(/[\\/]+$/, '')
-  const parent = g.slice(0, Math.max(g.lastIndexOf('\\'), g.lastIndexOf('/')))
-  return `${parent}\\translated\\${current.value.name}`
+  return joinPath(joinPath(parentDir(current.value.game_dir), 'translated'), current.value.name)
 })
 
 const pct = (row) =>
@@ -397,7 +403,7 @@ async function loadDir(path) {
 
 function pickDir() {
   const target = selectedDir.value?.path || browse.value.path
-  if (!target) return ElMessage.warning('请先进入某个盘符/目录，或单击选中一个目录')
+  if (!target) return ElMessage.warning('请先进入某个目录，或单击选中一个目录')
   form.value.game_dir = target
   browseOpen.value = false
 }

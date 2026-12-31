@@ -137,9 +137,7 @@ def test_pgmmv_real_crypto():
 def test_unity_real():
     """真实 Unity 游戏：仅提取 CG（贴图），验证 AssetStudioMod 导出链路"""
     data_dirs = (
-        sorted(UNITY_GAME.glob("*_Data"))
-        if UNITY_GAME is not None and UNITY_GAME.is_dir()
-        else []
+        sorted(UNITY_GAME.glob("*_Data")) if UNITY_GAME is not None and UNITY_GAME.is_dir() else []
     )
     if not data_dirs:
         print("[4] 跳过：未配置 GT_TEST_UNITY_GAME（无 Unity 游戏）")

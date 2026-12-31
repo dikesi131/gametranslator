@@ -11,6 +11,12 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from .. import db
+from ..translate.free_web import (
+    FallbackChain,
+    fallback_enabled,
+    is_bad_translation,
+    provider_names,
+)
 from ..translate.openai_compat import OpenAICompatTranslator
 
 router = APIRouter(prefix="/api", tags=["translate"])
@@ -80,8 +86,12 @@ def start_translate(pid: int, req: TranslateReq):
     provider = dict(cfg)
     if req.provider:
         provider.update({k: v for k, v in req.provider.items() if v not in (None, "")})
-    if not (provider.get("llm_base_url") and provider.get("llm_model")):
-        raise HTTPException(400, "请先在【设置】中配置 LLM Base URL 与模型名")
+    llm_ready = bool(provider.get("llm_base_url") and provider.get("llm_model"))
+    fallback_on = fallback_enabled(provider) and bool(
+        provider_names(provider.get("fallback_providers"))
+    )
+    if not llm_ready and not fallback_on:
+        raise HTTPException(400, "请先在【设置】中配置 LLM Base URL 与模型名，或开启免费接口降级")
 
     # 批量机翻跳过分类（设置页可配；显式 ids 时不生效）
     skip_kinds = tuple(
@@ -95,6 +105,9 @@ def start_translate(pid: int, req: TranslateReq):
             "done": 0,
             "failed": 0,
             "tm_hits": 0,
+            "fallback_done": 0,
+            "fallback_failed": 0,
+            "fallback_only": not llm_ready and fallback_on,
             "skipped": skipped,
             "running": False,
             "message": "没有符合条件的条目",
@@ -106,6 +119,9 @@ def start_translate(pid: int, req: TranslateReq):
         "done": 0,
         "failed": 0,
         "tm_hits": 0,
+        "fallback_done": 0,
+        "fallback_failed": 0,
+        "fallback_only": not llm_ready and fallback_on,
         "skipped": skipped,
         "running": True,
         "cancel": False,
@@ -131,6 +147,9 @@ def translate_status(pid: int):
         "done": 0,
         "failed": 0,
         "tm_hits": 0,
+        "fallback_done": 0,
+        "fallback_failed": 0,
+        "fallback_only": False,
         "error": None,
         "last_error": None,
     }
@@ -154,6 +173,45 @@ def _run_job(pid, entry_ids, provider):
     job = JOBS[pid]
     try:
         rows = _fetch_by_ids(entry_ids)
+        src_lang = provider.get("src_lang", "日语")
+        tgt_lang = provider.get("tgt_lang", "简体中文")
+
+        fallback = (
+            FallbackChain(names=provider.get("fallback_providers"))
+            if fallback_enabled(provider)
+            else None
+        )
+
+        def save(eid, text, source):
+            db.execute(
+                "UPDATE entries SET translation=?, status='mt', updated_at=? WHERE id=?",
+                (str(text), db.now(), eid),
+            )
+            if source:
+                db.upsert_tm(source, str(text))
+            job["done"] += 1
+
+        def use_fallback(items):
+            if not items:
+                return
+            if fallback is None:
+                job["failed"] += len(items)
+                return
+            try:
+                out = fallback.translate_batch(
+                    [(e["id"], e["source"]) for e in items], src_lang, tgt_lang
+                )
+            except Exception as exc:
+                job["last_error"] = str(exc)[:500]
+                out = {}
+            for entry in items:
+                text = out.get(entry["id"])
+                if text and not is_bad_translation(entry["source"], text):
+                    save(entry["id"], text, entry["source"])
+                    job["fallback_done"] += 1
+                else:
+                    job["failed"] += 1
+                    job["fallback_failed"] += 1
 
         # 1) 翻译记忆精确命中
         remaining = []
@@ -172,19 +230,30 @@ def _run_job(pid, entry_ids, provider):
         if job["cancel"] or not remaining:
             return
 
-        # 2) LLM 批量翻译（工作线程只做 HTTP，写库集中在本线程）
+        batch_size = max(1, int(provider.get("batch_size") or 10))
+        concurrency = max(1, int(provider.get("concurrency") or 3))
+        llm_ready = bool(provider.get("llm_base_url") and provider.get("llm_model"))
+
+        # 2) 未配置 LLM：直接走免费接口
+        if not llm_ready:
+            job["fallback_only"] = True
+            for batch in _chunks(remaining, batch_size):
+                if job["cancel"]:
+                    break
+                use_fallback(batch)
+            return
+
+        # 3) LLM 批量翻译（工作线程只做 HTTP，写库集中在本线程）；失败/拒译再降级
         translator = OpenAICompatTranslator(
             base_url=provider["llm_base_url"],
             api_key=provider.get("llm_api_key", ""),
             model=provider["llm_model"],
             temperature=float(provider.get("llm_temperature") or 0.3),
             system_prompt=provider.get("system_prompt") or None,
-            src_lang=provider.get("src_lang", "日语"),
-            tgt_lang=provider.get("tgt_lang", "简体中文"),
+            src_lang=src_lang,
+            tgt_lang=tgt_lang,
         )
         glossary = [(g["term"], g["translation"]) for g in db.glossary_for(pid)]
-        batch_size = max(1, int(provider.get("batch_size") or 10))
-        concurrency = max(1, int(provider.get("concurrency") or 3))
 
         with ThreadPoolExecutor(max_workers=concurrency) as pool:
             futures = {}
@@ -205,21 +274,18 @@ def _run_job(pid, entry_ids, provider):
                 try:
                     result = fut.result()
                 except Exception as exc:
-                    job["failed"] += len(batch)
                     job["last_error"] = str(exc)[:500]
+                    use_fallback(batch)
                     continue
-                src_by_id = {e["id"]: e["source"] for e in batch}
-                for eid, text in result.items():
-                    if not str(text).strip():
-                        job["failed"] += 1
+                bad = []
+                for entry in batch:
+                    text = result.get(entry["id"])
+                    if text is None or is_bad_translation(entry["source"], str(text)):
+                        bad.append(entry)
                         continue
-                    db.execute(
-                        "UPDATE entries SET translation=?, status='mt', updated_at=? WHERE id=?",
-                        (str(text), db.now(), eid),
-                    )
-                    if eid in src_by_id:
-                        db.upsert_tm(src_by_id[eid], str(text))
-                    job["done"] += 1
+                    save(entry["id"], str(text), entry["source"])
+                if bad:
+                    use_fallback(bad)
     except Exception as exc:
         job["error"] = str(exc)[:1000]
     finally:

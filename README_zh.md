@@ -47,6 +47,7 @@ uv run ty check backend             # 类型检查
    - **Ctrl+Enter 快捷流转**：未翻（已输入译文）→ 已翻；机翻（修改确认后）→ 已校对；已翻/已校对状态仅保存文本、不再流转（业务上不允许回退或跳级）
    - **Ctrl+↑ / Ctrl+↓**：焦点跳到上一条/下一条译文格（页边界自动翻页，跳走时当前条自动保存），配合 Ctrl+Enter 可全程不离键盘完成校对
    - 「机翻全部未翻译」自动跳过设置中配置的分类（默认 script/plugin_command/comment/note 等非玩家可见文本，不浪费模型额度）；勾选条目后「机翻选中」不受跳过限制；进度实时显示、可停止
+   - LLM 请求失败、超时、返回数量不符，或单条译文为空/疑似拒译时，自动降级到免费接口（Bing → MyMemory → Google，可在「设置 → 翻译降级」调整）。未配置 LLM 时也可以直接用免费接口机翻
    - 状态流转管理校对流程：`未翻 new → 机翻 mt → 已翻 done → 已校对 reviewed`
 4. **术语表**：全局 + 项目两级；支持**批量导入** JSON（`{"原文": "译文"}` 字典或 term/translation/note 数组）与 CSV（术语,译名,备注，可带表头/BOM）。同一作用域内术语唯一：导入译文与现有不同（或文件内同术语多译法）时判定为**冲突**——系统预检后弹出裁决窗口，由用户选择保留哪个译文（支持一键全保留现有/全用导入），未裁决的冲突跳过不写入。批量机翻时自动注入提示词，保证译名统一
 5. **回填**（项目页）：默认生成**增量补丁目录**（只写发生修改的 data/*.json，可直接打包分发）；也可选择直接覆盖游戏目录
@@ -72,7 +73,7 @@ translator/
 │   │   └── unity/            #   Unity(Mono)：AssetStudioMod 提取 + 四种回填策略
 │   │   └── tyrano/           #   TyranoScript：纯 Python asar 读写 + .ks 行级提取/回填
 │   ├── media/                  # 资源提取核心（CG/音频/视频，三引擎分发，CLI 与工作台 API 共用）
-│   ├── translate/            # 翻译提供商适配层（OpenAI 兼容）
+│   ├── translate/            # 翻译提供商适配层（OpenAI 兼容 + 免费网页接口降级）
 │   └── api/                  # REST 路由：projects/entries/glossary/translate/media/settings
 ├── scripts/
 │   └── media_extract.py        # 资源一键提取 CLI（自动识别引擎）
@@ -141,6 +142,7 @@ uv run python scripts/media_extract.py <游戏目录> -o <输出> --kinds cg,aud
 | GET | `/api/fs/list?path=` | 目录浏览（path 空 = 盘符列表；子目录带游戏识别标记） |
 | GET / PUT | `/api/settings` | 设置读写（保存时同步 `config.json`；含 `skip_kinds` 机翻跳过分类） |
 | POST | `/api/settings/test` | LLM 连通性测试 |
+| POST | `/api/settings/test-fallback` | 测试免费降级接口（不保存设置） |
 
 ## 扩展新引擎
 
@@ -187,6 +189,7 @@ uv run <cmd>                             # 在 .venv 中运行任意命令，无
 - 机翻返回数量与输入不符时整批记为失败（可调小 batch_size 或在界面重试）
 - 单用户本地工具：无鉴权，仅监听 127.0.0.1
 - 跨平台：PGMMV 加密资源依赖 `vendor/` 中的 x86_64 轮子（CPython 3.11），其他架构需从源码编译 `pgmdec`；Unity AutoTranslator 运行时补丁仍仅支持 Windows。
+- 免费降级接口是非官方端点，可能变更或限流：MyMemory 有匿名日额度，Google 在部分网络不可达。降级译文按行翻译、不注入术语表，且文本会发送到第三方公开接口；不接受时可在设置中关闭。
 
 ## 许可证
 

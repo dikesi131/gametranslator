@@ -5,6 +5,8 @@
 """
 
 import json
+import sys
+from pathlib import Path
 
 from _server import FIXTURE_GAME, TestServer, ensure_fixtures
 
@@ -39,7 +41,13 @@ def main():
     with TestServer() as c:
         # 1. 目录浏览 API
         r = c.get("/api/fs/list").json()
-        assert r["path"] == "" and len(r["dirs"]) >= 1, r
+        if sys.platform == "win32":
+            assert r["path"] == "" and len(r["dirs"]) >= 1, r
+        else:
+            assert r["path"] == str(Path.home()), r
+            assert r["parent"] == str(Path.home().parent), r
+            assert len(r["dirs"]) >= 1, r
+            assert all(Path(d["path"]).parent == Path.home() for d in r["dirs"]), r
         r = c.get("/api/fs/list", params={"path": base_parent}).json()
         games = [d for d in r["dirs"] if d["name"] == FIXTURE_GAME.name]
         assert games and games[0]["game"] == "rpgmaker-mv/mz", r

@@ -47,6 +47,7 @@ uv run ty check backend             # type check
    - **Ctrl+Enter** quick flow: untranslated (with text entered) → translated; machine-translated (after editing) → reviewed; translated/reviewed only save text (no backwards/skipped transitions by design)
    - **Ctrl+↑ / Ctrl+↓**: jump to the previous/next translation cell (auto page-turn at page boundaries; leaving a cell auto-saves) — full keyboard-driven reviewing together with Ctrl+Enter
    - “Machine-translate all untranslated” automatically skips configured categories (default: script/plugin_command/comment/note — non-player-visible text, saving model quota); explicitly selected entries are never skipped; live progress, cancellable
+   - If an LLM batch fails, times out, returns a wrong count, or contains a refusal/empty item, the affected entries automatically fall back to free no-key endpoints (Bing → MyMemory → Google, configurable under **Settings → Free fallback**). With no LLM configured, batch MT can run in fallback-only mode
    - Status flow drives the review process: `new → mt → done → reviewed`
 4. **Glossary**: global + per-project scopes; **batch import** from JSON (`{"source": "target"}` dicts or term/translation/note arrays) and CSV (term,translation,note; header/BOM tolerated). Terms are unique per scope: conflicting imports trigger a **pre-check + arbitration dialog** (keep old / take new / skip; one-click bulk choices available); unresolved conflicts are skipped, never silently overwritten. The glossary is injected into MT prompts for consistent terminology.
 5. **Inject** (project page): by default produces an **incremental patch directory** (only modified files, ready to distribute); optionally overwrites the game directory in place.
@@ -72,7 +73,7 @@ translator/
 │   │   ├── unity/            #   Unity (Mono): AssetStudioMod extraction + three inject strategies
 │   │   └── tyrano/           #   TyranoScript: pure-Python asar IO + line-level .ks extract/inject
 │   ├── media/                # asset extraction core (CG/audio/video, 3 engines; shared by API & CLI)
-│   ├── translate/            # translation-provider layer (OpenAI-compatible)
+│   ├── translate/            # translation providers (OpenAI-compatible + free-web fallback)
 │   └── api/                  # REST routes: projects/entries/glossary/translate/media/settings
 ├── scripts/
 │   └── media_extract.py      # one-click asset extraction CLI (auto engine detection)
@@ -141,6 +142,7 @@ uv run python scripts/media_extract.py <game_dir> -o <out> --kinds cg,audio
 | GET | `/api/fs/list?path=` | directory browsing (empty path = drive list; subdirs tagged with detected engine) |
 | GET / PUT | `/api/settings` | settings read/write (synced to `config.json`; includes `skip_kinds`) |
 | POST | `/api/settings/test` | LLM connectivity test |
+| POST | `/api/settings/test-fallback` | probe free fallback providers (no save) |
 
 ## Adding a New Engine
 
@@ -184,6 +186,7 @@ uv run <cmd>                             # run any command inside .venv, no acti
 - If a batch MT response count mismatches the input, the whole batch is marked failed (reduce batch_size or retry in UI)
 - Single-user local tool: no auth, listens on 127.0.0.1 only
 - Cross-platform: PGMMV encrypted resources require the x86_64 wheel in `vendor/` (CPython 3.11); other architectures must build `pgmdec` from source. Unity AutoTranslator runtime patching remains Windows-only.
+- Free fallback endpoints are unofficial and may change or rate-limit: MyMemory has an anonymous daily quota, and Google is unreachable from some networks. Fallback translations are per-line, do not receive the glossary, and are sent to third-party services; disable the feature in Settings if that is unacceptable.
 
 ## License
 
