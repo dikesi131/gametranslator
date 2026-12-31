@@ -105,6 +105,15 @@ def _rpgmaker_status(game: Path, engine_id: str):
         in layout.plugins_js.read_text(encoding="utf-8", errors="replace")
     )
     cheat = (layout.www / "cheat").is_dir()
+    cheat_version = ""
+    cheat_version_file = layout.www / "cheat-version-description.json"
+    if cheat and cheat_version_file.is_file():
+        try:
+            info = json.loads(cheat_version_file.read_text(encoding="utf-8-sig"))
+            if isinstance(info, dict):
+                cheat_version = str(info.get("version") or "")
+        except (OSError, ValueError):
+            cheat_version = ""
 
     if kana_ratio <= 0.05 and total:
         status = "zh_builtin"
@@ -125,7 +134,7 @@ def _rpgmaker_status(game: Path, engine_id: str):
     if hendrix_installed:
         evidence.append("Hendrix已安装")
     if cheat:
-        evidence.append("CheatUI已安装")
+        evidence.append(f"CheatUI已安装 v{cheat_version}" if cheat_version else "CheatUI已安装")
     if total:
         evidence.append(f"提取{total}条/含假名{kana_entries}条")
 
@@ -143,6 +152,7 @@ def _rpgmaker_status(game: Path, engine_id: str):
             "mtool_entries": mtool["entries"] if mtool else 0,
             "hendrix_installed": hendrix_installed,
             "cheat_installed": cheat,
+            "cheat_version": cheat_version,
         },
         "mtool": mtool,
         "candidates": _rel_files(

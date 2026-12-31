@@ -31,6 +31,7 @@ def main():
             "skip_kinds": "script,plugin_command,comment,note",
             "il2cpp_dumper_path": "/opt/Il2CppDumper/Il2CppDumper.dll",
             "il2cpp_dumper_runtime": "/usr/bin/dotnet",
+            "cheat_package_path": "/opt/rpg-cheat-ui-1.14.1",
         }
         c.put("/api/settings", json={"settings": new_cfg}).raise_for_status()
         assert config_path.is_file(), "config.json 未生成"
@@ -56,6 +57,7 @@ def main():
         assert cfg2["skip_kinds"] == "script,plugin_command,comment,note", cfg2
         assert cfg2["il2cpp_dumper_path"] == "/opt/Il2CppDumper/Il2CppDumper.dll", cfg2
         assert cfg2["il2cpp_dumper_runtime"] == "/usr/bin/dotnet", cfg2
+        assert cfg2["cheat_package_path"] == "/opt/rpg-cheat-ui-1.14.1", cfg2
         print(f"[2] 数据库重置后从 config.json 自动恢复 {n} 项设置 OK")
 
         # 3. 批量机翻默认跳过分类（fixture: script1 + plugin_command2 + comment1 + note2 = 6）

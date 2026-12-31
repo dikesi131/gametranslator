@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import db
 from .api import (
+    cheat,
     entries,
     fs,
     glossary,
@@ -39,6 +40,7 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 
 app.include_router(projects.router)
 app.include_router(runtime.router)
+app.include_router(cheat.router)
 app.include_router(names.router)
 app.include_router(imports.router)
 app.include_router(inventory.router)

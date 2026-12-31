@@ -138,6 +138,13 @@
           <el-input v-model="form.hendrix_name_window_path"
                     placeholder="可选；留空自动发现 ~/softwares/hendrix/Hendrix_NameWindow.js" />
         </el-form-item>
+        <el-form-item label="Cheat UI 源包">
+          <el-input v-model="form.cheat_package_path"
+                    placeholder="留空自动发现 ~/softwares/rpg-cheat-ui-*/（选版本最高的本地包）" />
+          <div class="muted small">
+            RPG Maker MV/MZ 作弊面板（MIT）；源包需含 mv/www/cheat 或 mz/cheat 与版本文件。
+          </div>
+        </el-form-item>
       </el-form>
     </el-card>
   </div>
@@ -160,6 +167,7 @@ const form = ref({
   rpgmaker_installer_path: '',
   hendrix_plugin_path: '',
   hendrix_name_window_path: '',
+  cheat_package_path: '',
   system_prompt: '',
 })
 const defaultPrompt = ref('')

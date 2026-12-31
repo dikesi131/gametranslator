@@ -167,6 +167,8 @@ DEFAULT_SETTINGS = {
     "rpgmaker_installer_path": "",
     "hendrix_plugin_path": "",
     "hendrix_name_window_path": "",
+    # Cheat UI 本地源包目录（留空自动发现 ~/softwares/rpg-cheat-ui-*）
+    "cheat_package_path": "",
 }
 
 

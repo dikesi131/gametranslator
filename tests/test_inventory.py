@@ -79,6 +79,12 @@ def main():
         (root / "backup.zip").write_bytes(b"PK")
 
         shutil.copytree(FIXTURE_GAME, root / "rmmv_jp")
+        cheat_init = root / "rmmv_jp" / "cheat" / "init"
+        cheat_init.mkdir(parents=True)
+        (cheat_init / "import.js").write_text("// cheat\n", encoding="utf-8")
+        (root / "rmmv_jp" / "cheat-version-description.json").write_text(
+            '{"version":"1.14.1"}', encoding="utf-8"
+        )
         shutil.copytree(FIXTURE_GAME, root / "rmmv_mtool")
         (root / "rmmv_mtool" / "翻译文件.json").write_text(
             json.dumps({"こんにちは、\n世界！": "你好，\n世界！"}, ensure_ascii=False),
@@ -109,6 +115,8 @@ def main():
             assert by["some_patch"]["status"] == "not_game"
             assert by["backup.zip"]["status"] == "not_game"
             assert by["rmmv_jp"]["status"] == "partial", by["rmmv_jp"]
+            assert by["rmmv_jp"]["stats"]["cheat_version"] == "1.14.1", by["rmmv_jp"]
+            assert "CheatUI已安装 v1.14.1" in by["rmmv_jp"]["evidence"], by["rmmv_jp"]
             assert by["rmmv_mtool"]["status"] == "mtool_ready", by["rmmv_mtool"]
             assert by["rmmv_mtool"]["mtool"]["entries"] == 1
             assert "导入" in by["rmmv_mtool"]["suggestion"]

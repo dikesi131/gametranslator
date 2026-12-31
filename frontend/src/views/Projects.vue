@@ -34,7 +34,7 @@
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="540" fixed="right">
+      <el-table-column label="操作" width="610" fixed="right">
         <template #default="{ row }">
           <el-button size="small" type="primary" @click="$router.push(`/project/${row.id}`)">工作台</el-button>
           <el-button size="small" :loading="extracting === row.id" @click="extract(row)">提取</el-button>
@@ -43,6 +43,8 @@
           <el-button size="small" @click="openImport(row)">导入</el-button>
           <el-button v-if="row.engine.startsWith('rpgmaker')" size="small"
                      @click="openRuntime(row)">运行时</el-button>
+          <el-button v-if="row.engine.startsWith('rpgmaker')" size="small"
+                     @click="openCheat(row)">作弊</el-button>
           <el-dropdown style="margin: 0 12px 0 12px" @command="(c) => doExport(row, c)">
             <el-button size="small">导出<el-icon><ArrowDown /></el-icon></el-button>
             <template #dropdown>
@@ -325,6 +327,7 @@
       </template>
     </el-dialog>
 
+    <CheatDialog v-model="showCheat" :project="cheatProject" />
     <ImportDialog
       v-model="showImport"
       :project-id="importProject?.id || 0"
@@ -344,6 +347,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox, ElNotification } from 'element-plus'
 import { api } from '../api'
+import CheatDialog from '../components/CheatDialog.vue'
 import ImportDialog from '../components/ImportDialog.vue'
 import NamesDialog from '../components/NamesDialog.vue'
 
@@ -393,6 +397,13 @@ const showImport = ref(false)
 const importProject = ref(null)
 const showNames = ref(false)
 const namesProjectId = ref(0)
+const showCheat = ref(false)
+const cheatProject = ref(null)
+
+function openCheat(row) {
+  cheatProject.value = row
+  showCheat.value = true
+}
 
 function openImport(row) {
   importProject.value = row

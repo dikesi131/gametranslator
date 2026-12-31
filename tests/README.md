@@ -23,6 +23,8 @@ uv run python tests/test_e2e.py
 | `test_godot.py` | Godot PCK 解析/流式重打包、`.ks`+JSON 提取回填、真实游戏只读重打包冒烟 |
 | `test_unity.py` | AutoTranslator 缓存、识别/启发式、等长补丁、真实游戏注入 |
 | `test_il2cpp.py` | IL2CPP DummyDll 编排（Il2CppDumper 两种参数风格）、缓存复用与错误提示 |
+| `test_cheat.py` | Cheat UI 状态/安装/预览/强制升级/卸载隔离（MV/MZ，临时合成游戏） |
+| `test_cheat_save.py` | MV/MZ 存档编解码（LZString/zlib）、读取/编辑/校验/备份/恢复 |
 | `test_media.py` | RMMV 加解密、PGMMV 明文透传、真实游戏 CG 导出 |
 | `test_media_api.py` | 资源提取后台任务 API |
 | `test_free_web.py` | 免费翻译 provider 解析、占位符保护、拒译识别、链式降级（默认不联网） |

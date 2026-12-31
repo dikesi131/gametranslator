@@ -239,6 +239,22 @@
         项目行「导出 → MTool 格式」也仅对非 Unity 项目显示（供 MTool 自身支持的引擎使用，以 MTool 官方说明为准）。
         Unity 游戏的运行时翻译请走 6.4 的 AutoTranslator 方案，免插件方案用等长静态补丁 + 字体替换。
       </p>
+
+      <h4>6.8 作弊与存档编辑（RPG Maker MV/MZ）</h4>
+      <p>
+        RPG Maker 项目的「作弊」按钮打开作弊对话框，分为两个页签：
+      </p>
+      <ul>
+        <li><b>Cheat UI</b>：检测/安装/升级/卸载 Cheat UI 运行时作弊面板（游戏内 <code>Ctrl+C</code> 开关）。
+          本地源包默认自动发现 <code>~/softwares/rpg-cheat-ui-*</code>（选版本最高者），也可在「设置 → 引擎工具 → Cheat UI 源包」指定；
+          安装/升级前可先预览（dry-run），已有不同版本时需勾选「强制替换」，旧 <code>cheat/</code> 会备份为
+          <code>cheat.bak-telegames/</code>；卸载只移除 Cheat UI，不影响 Hendrix/CSV。</li>
+        <li><b>存档编辑</b>：选择 <code>file*.rpgsave</code>（MV）或 <code>file*.rmmzsave</code>（MZ），修改金钱、道具、武器、防具、开关、变量。
+          物品/开关/变量名称读取自游戏 <code>data/*.json</code>。每次保存前自动备份到 <code>save/_translator_backups/</code>，
+          支持从备份恢复（恢复前会再次备份当前存档）。</li>
+      </ul>
+      <el-alert type="warning" :closable="false" style="margin-top: 8px"
+                title="编辑存档前请务必关闭游戏；本功能当前仅支持 RPG Maker MV/MZ 本地单人游戏，不修改角色/地图/自定义加密存档格式。" />
     </el-card>
 
     <!-- 7 FAQ -->
@@ -315,6 +331,10 @@ const faqs = [
   {
     q: '新建项目时提示「无法识别引擎」？',
     a: '请确认选择的是<b>游戏根目录</b>：RPG Maker MV/MZ 应有 <code>www/</code> 或 <code>data/System.json</code>；PGMMV 应有 <code>Resources/data/project.json</code>；Unity 应有 <code>UnityPlayer.dll</code> 和 <code>xxx_Data</code> 文件夹；TyranoScript 应有 <code>tyrano/</code> + <code>data/scenario</code> 或 <code>resources/app.asar</code>；Godot 应有 magic 为 <code>GDPC</code> 的 <code>*.pck</code>。其他引擎（吉里吉里、Ren\'Py、Unreal 等）暂未支持，可参考 wikis 目录的引擎指南手工处理。',
+  },
+  {
+    q: '作弊功能支持哪些引擎？会不会改坏存档？',
+    a: '目前仅支持 RPG Maker MV/MZ 项目。Cheat UI 通过本地源包安装/升级，修改前会备份原 <code>cheat/</code> 和 <code>main.js</code>；「存档编辑」只修改金钱、道具、武器、防具、开关、变量，写入前自动备份到 <code>save/_translator_backups/</code> 并支持恢复。编辑存档前必须先关闭游戏；Cheat UI 的「强制替换」和自定义插件修改存档格式仍建议自行保留完整备份。',
   },
   {
     q: '提取出来的条目比游戏实际文本少？',
