@@ -29,6 +29,8 @@ uv run python tests/test_e2e.py
 | `test_names.py` | MV/MZ 说话人名字扫描、过滤命令标签、合并 CSV |
 | `test_imports.py` | MTool JSON / game_messages.csv / TSV 解析、预览与导入 API |
 | `test_inventory.py` | 游戏库扫描与汉化状态识别（内置中文/补丁/MTool/不支持等） |
+| `test_unity_streaming.py` | Unity StreamingAssets `ID=text` 语言表解析/写回、噪声过滤 |
+| `test_coverage.py` | Hendrix CSV 精确/片段覆盖率统计、未覆盖导出 |
 
 ## 环境变量
 

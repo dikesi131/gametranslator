@@ -3,11 +3,15 @@
 CSV 由 translator 生成/合并；插件安装、检查、卸载复用外部安装器。
 """
 
+import csv
+import io
+
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import Response
 from pydantic import BaseModel
 
 from .. import db
-from ..engines.rpgmaker import hendrix
+from ..engines.rpgmaker import coverage, hendrix
 
 router = APIRouter(prefix="/api/projects", tags=["runtime"])
 
@@ -83,6 +87,31 @@ def runtime_status(pid: int):
         }
     )
     return result
+
+
+@router.get("/{pid}/runtime/coverage")
+def runtime_coverage(pid: int, limit: int = 100, format: str = "json"):
+    project = _project(pid)
+    layout = _layout(project)
+    entries = db.query(
+        "SELECT id,kind,file,json_path,source,translation FROM entries "
+        "WHERE project_id=? ORDER BY id",
+        (pid,),
+    )
+    rows = coverage.load_csv_rows(layout)
+    if format == "csv":
+        data = coverage.compute_coverage(entries, rows, limit=None)
+        buf = io.StringIO()
+        writer = csv.writer(buf, lineterminator="\n")
+        writer.writerow(["id", "kind", "file", "json_path", "source"])
+        for r in data["uncovered_samples"]:
+            writer.writerow([r["id"], r["kind"], r["file"], r["json_path"], r["source"]])
+        return Response(
+            content="\ufeff" + buf.getvalue(),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="project_{pid}_uncovered.csv"'},
+        )
+    return coverage.compute_coverage(entries, rows, limit=max(0, limit))
 
 
 @router.post("/{pid}/runtime/sync-csv")

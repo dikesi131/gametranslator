@@ -148,7 +148,7 @@ def test_integration():
 
     entries, meta = a.extract(UNITY_GAME)
     assert entries, "未提取到文本"
-    assert all(e["kind"] in ("unity_text", "unity_field") for e in entries)
+    assert all(e["kind"] in ("unity_text", "unity_field", "unity_lang") for e in entries)
     sources = {e["source"] for e in entries}
     assert sources
     print(f"[int-1] extract OK: {len(entries)} 条, meta={meta}")

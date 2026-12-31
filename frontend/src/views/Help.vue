@@ -317,6 +317,14 @@ const faqs = [
     a: '先在「游戏库」扫描：内置语言表（如 StreamingAssets/Lang/简体中文.txt）、BepInEx 中文补丁、Hendrix CSV、MTool 翻译文件都会被标记。MTool JSON / game_messages.csv / TSV 可在项目页「导入」预览并合并：精确匹配可写入项目条目，片段级翻译可合并到 game_messages.csv；MTool 的 MTool_Meta 元数据行会自动跳过。',
   },
   {
+    q: 'Unity 游戏的 StreamingAssets/Lang 语言表怎么处理？',
+    a: '若存在 `StreamingAssets/Lang/简体中文.txt` 等 `ID = text` 语言表，translator 会提取为 unity_lang 条目（日文原文来自上一行 # 注释或 セリフ集.txt）；回填时勾选「语言表写回（StreamingAssets）」即可只改 = 右侧并保留注释、分节、BOM 和换行。字体字符集（SDF/CharacterTable）等噪声会被自动过滤。',
+  },
+  {
+    q: '运行时汉化怎么知道还有多少没翻？',
+    a: '在项目页「运行时」面板点「覆盖率检查」，会统计精确匹配、Hendrix Partial Matching 片段命中与未覆盖条目（含假名数量），列出残留样例，并可「导出未覆盖 CSV」；补翻后再执行「写入/更新 CSV」。',
+  },
+  {
     q: '免费降级接口是什么？会额外收费吗？',
     a: '设置 →「翻译降级」默认开启，使用 Bing / MyMemory / Google 的免费网页接口，不需要 API key、不额外收费。它们是非官方端点，可能限流或失效；MyMemory 有匿名日额度，Google 在部分网络不可达。降级译文按行翻译、不注入术语表，且文本会发送到第三方公开接口；介意时可直接关闭，只使用 LLM。',
   },

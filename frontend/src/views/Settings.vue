@@ -185,6 +185,7 @@ const KIND_LABELS = {
   text: 'text · PGMMV 游戏文本',
   unity_text: 'unity_text · Unity UI/TMP 文本',
   unity_field: 'unity_field · Unity 数据字段',
+  unity_lang: 'unity_lang · Unity StreamingAssets 语言表',
   tyrano_text: 'tyrano_text · Tyrano 对白行',
   tyrano_name: 'tyrano_name · Tyrano 说话人名',
 }

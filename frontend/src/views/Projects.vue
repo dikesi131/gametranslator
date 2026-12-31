@@ -135,6 +135,7 @@
               <el-checkbox value="autotranslator">AutoTranslator 缓存</el-checkbox>
               <el-checkbox value="static">等长静态补丁</el-checkbox>
               <el-checkbox value="font">字体替换</el-checkbox>
+              <el-checkbox value="langfile">语言表写回（StreamingAssets）</el-checkbox>
             </el-checkbox-group>
           </el-form-item>
           <el-form-item v-if="injectForm.formats.includes('font')" label="中文字体 TTF">
@@ -288,11 +289,35 @@
           执行安装 / 修复
         </el-button>
         <el-button size="small" :loading="runtimeBusy" @click="runtimeCheck">检查</el-button>
+        <el-button size="small" :loading="coverageLoading" @click="runtimeCoverage">覆盖率检查</el-button>
         <el-button size="small" @click="openNames">说话人名字</el-button>
         <el-button size="small" type="danger" plain :loading="runtimeBusy" @click="runtimeUninstall">
           卸载
         </el-button>
       </el-space>
+
+      <div v-if="coverage" class="coverage-box">
+        <div>
+          覆盖率：CSV {{ coverage.csv_rows }} 行（有效 {{ coverage.csv_effective }}）·
+          精确 {{ coverage.exact }} · 片段 {{ coverage.partial }} ·
+          未覆盖 {{ coverage.uncovered }}（含假名 {{ coverage.uncovered_kana }}）·
+          DB 已译 {{ coverage.db_translated }}
+        </div>
+        <div style="margin: 6px 0">
+          <el-button size="small" @click="downloadUncovered">导出未覆盖 CSV</el-button>
+        </div>
+        <el-table
+          v-if="coverage.uncovered_samples?.length"
+          :data="coverage.uncovered_samples"
+          size="small"
+          border
+          max-height="180"
+        >
+          <el-table-column prop="kind" label="kind" width="100" />
+          <el-table-column prop="file" label="文件" width="150" />
+          <el-table-column prop="source" label="未覆盖原文" />
+        </el-table>
+      </div>
 
       <pre v-if="runtimeLog" class="runtime-log">{{ runtimeLog }}</pre>
       <template #footer>
@@ -353,6 +378,8 @@ const runtimeProject = ref(null)
 const runtimeStatus = ref(null)
 const runtimeBusy = ref(false)
 const runtimeLog = ref('')
+const coverage = ref(null)
+const coverageLoading = ref(false)
 const runtimeForm = ref({
   lang_column: 'zh_TW',
   default_language: 'zh_TW',
@@ -479,9 +506,24 @@ async function openRuntime(row) {
   runtimeProject.value = row
   runtimeStatus.value = null
   runtimeLog.value = ''
+  coverage.value = null
   runtimeForm.value.lang_column = 'zh_TW'
   showRuntime.value = true
   await loadRuntimeStatus()
+}
+
+async function runtimeCoverage() {
+  coverageLoading.value = true
+  try {
+    coverage.value = await api.get(
+      `/api/projects/${runtimeProject.value.id}/runtime/coverage?limit=100`)
+  } catch { /* 已提示 */ } finally {
+    coverageLoading.value = false
+  }
+}
+
+function downloadUncovered() {
+  window.open(`/api/projects/${runtimeProject.value.id}/runtime/coverage?format=csv`, '_blank')
 }
 
 async function loadRuntimeStatus() {
@@ -755,6 +797,13 @@ onUnmounted(stopMediaPoll)
   padding: 8px 10px;
   background: var(--el-fill-color-light);
   border-radius: 4px;
+}
+.coverage-box {
+  margin-top: 10px;
+  padding: 8px 10px;
+  background: var(--el-fill-color-light);
+  border-radius: 4px;
+  font-size: 13px;
 }
 .runtime-log {
   max-height: 260px;

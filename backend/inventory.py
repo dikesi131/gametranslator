@@ -13,6 +13,30 @@ KANA_RE = re.compile(r"[\u3040-\u30ff]")
 PATCH_README_HINTS = ("简体中文补丁", "中文化补丁", "Chinese Localization", "汉化补丁")
 
 
+def _suggestion(status, engine=""):
+    if status == "zh_builtin":
+        if engine.startswith("unity-"):
+            return "已内置中文，可在游戏中切换语言/校对语言表"
+        return "已是中文，可抽查残留日文"
+    if status == "zh_patch":
+        return "已有中文补丁，无需重新翻译"
+    if status == "runtime_csv":
+        return "检查 CSV 覆盖率，补翻未覆盖条目"
+    if status == "mtool_ready":
+        return "导入 MTool 翻译文件后合并 CSV"
+    if status == "partial":
+        return "抽查剩余日文并补翻"
+    if status == "untranslated":
+        if engine.startswith("unity-mono"):
+            return "可翻译：Unity 静态方案（等长/字体/AutoTranslator）"
+        if engine.startswith("unity-il2cpp"):
+            return "需走 Unity IL2CPP 运行时方案"
+        return "可翻译：提取文本后机翻/人工校对"
+    if status == "unsupported":
+        return "暂不支持（Godot 等），需单独适配"
+    return "无需处理"
+
+
 def _rel_files(game: Path, rels):
     return [rel for rel in rels if (game / rel).is_file()]
 
@@ -123,6 +147,7 @@ def _rpgmaker_status(game: Path, engine_id: str):
                 "game_messages.csv",
             ),
         ),
+        "suggestion": _suggestion(status, engine_id),
     }
 
 
@@ -166,6 +191,7 @@ def _unity_status(game: Path, engine_id: str):
         "candidates": _rel_files(
             game, ("BepInEx/plugins/CosZh/zh.tsv", "翻译文件.json", "game_messages.csv")
         ),
+        "suggestion": _suggestion(status, engine_id),
     }
 
 
@@ -182,6 +208,7 @@ def _not_game_entry(path: Path, kind: str):
         "mtool": None,
         "candidates": [],
         "project_id": None,
+        "suggestion": _suggestion("not_game"),
     }
 
 
@@ -222,6 +249,7 @@ def scan_one(path: Path, project_map=None):
                 "mtool": None,
                 "candidates": [],
                 "project_id": project_id,
+                "suggestion": _suggestion("unsupported", "godot"),
             }
             return entry
         entry = _not_game_entry(path, "unknown")
@@ -241,6 +269,7 @@ def scan_one(path: Path, project_map=None):
             "stats": {},
             "mtool": None,
             "candidates": [],
+            "suggestion": _suggestion("untranslated", engine_id),
         }
     entry = {
         "name": path.name,
@@ -282,6 +311,7 @@ def scan_root(root):
                     "mtool": None,
                     "candidates": [],
                     "project_id": project_map.get(str(child.resolve())),
+                    "suggestion": "扫描失败，请检查目录权限/格式",
                 }
             )
     return {"root": str(root_path), "entries": entries}

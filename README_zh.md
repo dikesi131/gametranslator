@@ -44,6 +44,7 @@ uv run ty check backend             # 类型检查
 3. **项目**页新建项目：填游戏目录，或点「浏览」打开目录选择器选取（服务端浏览本机目录，可识别的 MV/MZ 游戏目录带标记）；自动识别引擎，创建后自动提取入库
    - **导入已有翻译**（项目行「导入」）：上传或选择 `翻译文件.json`（MTool）/ `game_messages.csv` / TSV；预览精确匹配与片段条目数（自动跳过 MTool 元数据），可导入项目条目、合并到游戏 CSV，或两者
    - **说话人名字**（RPG Maker）：扫描 MV 的 `\N<名字>` 标签与 MZ Show Text 说话人名，列出缺失项并合并进 `game_messages.csv`（运行时 → 说话人名字）
+   - **Unity StreamingAssets 语言表**：`StreamingAssets/Lang/*.txt`（`ID = text`，含 `#` 注释与 `[section]`）会作为 `unity_lang` 提取；回填时勾选「语言表写回」可只替换 `=` 右侧并保留注释/BOM/换行。字体字符集（SDF/CharacterTable）和编辑器字段会自动作为噪声过滤
 4. **工作台**：
    - 按 kind / 文件 / 状态 / 关键词筛选条目
    - 译文格点击即改、失焦自动保存（状态自动 → 已翻）
@@ -55,7 +56,7 @@ uv run ty check backend             # 类型检查
 5. **术语表**：全局 + 项目两级；支持**批量导入** JSON（`{"原文": "译文"}` 字典或 term/translation/note 数组）与 CSV（术语,译名,备注，可带表头/BOM）。同一作用域内术语唯一：导入译文与现有不同（或文件内同术语多译法）时判定为**冲突**——系统预检后弹出裁决窗口，由用户选择保留哪个译文（支持一键全保留现有/全用导入），未裁决的冲突跳过不写入。批量机翻时自动注入提示词，保证译名统一
 6. **回填**（项目页）：默认生成**增量补丁目录**（只写发生修改的 data/*.json，可直接打包分发）；也可选择直接覆盖游戏目录
 7. **导出**：CSV（带 BOM，Excel 直开）/ JSON（含定位信息）/ **MTool 格式**（`{"原文": "译文"}` JSON；仅非 Unity 项目显示——MTool 不支持 Unity）/ **Hendrix CSV**（RPG Maker MV/MZ 的 `game_messages.csv`）
-8. **运行时汉化（Hendrix，RPG Maker MV/MZ）**：项目页面板把译文合并进现有 `game_messages.csv`，并通过 `tools/01-RPGMaker/scripts/install_rpgmaker_tools.py` 安装/检查/卸载**本机提供的** Hendrix 插件。付费插件不会被打包或随补丁分发；路径可在「设置 → 引擎工具」配置。
+8. **运行时汉化（Hendrix，RPG Maker MV/MZ）**：项目页面板把译文合并进现有 `game_messages.csv`，并通过 `tools/01-RPGMaker/scripts/install_rpgmaker_tools.py` 安装/检查/卸载**本机提供的** Hendrix 插件。付费插件不会被打包或随补丁分发；路径可在「设置 → 引擎工具」配置。**覆盖率检查**会统计精确匹配 + Partial Matching 命中，列出未覆盖样例（残留日文），并可导出未覆盖 CSV。
 9. **帮助手册**（左侧菜单）：面向新手的完整指南——汉化流程总览、快速上手、工作台快捷键、术语表/翻译记忆、资源提取、各引擎回填产物的部署与运行汉化版游戏的方法、常见问题
 
 ## 架构
@@ -72,9 +73,9 @@ translator/
 │   ├── engines/              # 引擎适配层（扩展点）
 │   │   ├── base.py           #   EngineAdapter: detect / extract / inject
 │   │   ├── jsonpath.py       #   json_path 构造/解析（各适配器共用）
-│   │   ├── rpgmaker/         #   MV/MZ：提取 + 回填 + Hendrix CSV + 说话人名字扫描
+│   │   ├── rpgmaker/         #   MV/MZ：提取 + 回填 + Hendrix CSV + 名字扫描 + 覆盖率检查
 │   │   ├── pgmmv/            #   Pixel Game Maker MV：Twofish 解密 + locale 文本 + letterLayout 扩充
-│   │   └── unity/            #   Unity(Mono)：AssetStudioMod 提取 + 四种回填策略
+│   │   └── unity/            #   Unity(Mono)：AssetStudioMod + StreamingAssets 语言表 + 回填策略
 │   │   └── tyrano/           #   TyranoScript：纯 Python asar 读写 + .ks 行级提取/回填
 │   ├── inventory.py          # 游戏库扫描：引擎 + 汉化状态识别
 │   ├── importer.py           # 导入 MTool JSON / game_messages.csv / TSV
@@ -158,6 +159,7 @@ uv run python scripts/media_extract.py <游戏目录> -o <输出> --kinds cg,aud
 | POST | `/api/projects/{id}/import/apply` / `apply-upload` | 导入项目条目和/或合并游戏 CSV |
 | GET | `/api/projects/{id}/names` | 扫描说话人名字及缺失译文 |
 | POST | `/api/projects/{id}/names/apply` | 合并说话人名字译文到 CSV |
+| GET | `/api/projects/{id}/runtime/coverage?limit=&format=` | CSV 精确/片段覆盖率统计；`format=csv` 导出未覆盖清单 |
 
 ## 扩展新引擎
 

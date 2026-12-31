@@ -44,6 +44,7 @@ uv run ty check backend             # type check
 3. **Projects**: create a project by typing a game directory or using the built-in directory browser (server-side browsing of local disks; recognizable game dirs are tagged). The engine is auto-detected and text is extracted on creation.
    - **Import existing translations** (project row → 导入): upload or pick `翻译文件.json` (MTool), `game_messages.csv`, or TSV; preview exact matches vs fragment entries (MTool `MTool_Meta*` skipped), then import into project entries, merge into the game CSV, or both.
    - **Speaker names** (RPG Maker): scan MV `\N<name>` tags and MZ Show Text speaker names, show missing translations, and merge them into `game_messages.csv` (Runtime → 说话人名字).
+   - **Unity StreamingAssets language tables**: `StreamingAssets/Lang/*.txt` (`ID = text` with `#` comments / `[section]`) are extracted as `unity_lang`; enable **语言表写回** during inject to update the right-hand side while preserving comments/BOM/newlines. Font/SDF charsets and editor-only fields are filtered as noise.
 4. **Workbench**:
    - Filter entries by kind / file / status / keyword
    - Click a translation cell to edit; blur auto-saves (status → translated)
@@ -55,7 +56,7 @@ uv run ty check backend             # type check
 5. **Glossary**: global + per-project scopes; **batch import** from JSON (`{"source": "target"}` dicts or term/translation/note arrays) and CSV (term,translation,note; header/BOM tolerated). Terms are unique per scope: conflicting imports trigger a **pre-check + arbitration dialog** (keep old / take new / skip; one-click bulk choices available); unresolved conflicts are skipped, never silently overwritten. The glossary is injected into MT prompts for consistent terminology.
 6. **Inject** (project page): by default produces an **incremental patch directory** (only modified files, ready to distribute); optionally overwrites the game directory in place.
 7. **Export**: CSV (BOM, Excel-friendly) / JSON (with locating info) / **MTool format** (`{"source": "target"}` JSON; hidden for Unity projects — MTool does not support Unity) / **Hendrix CSV** (`game_messages.csv` for RPG Maker MV/MZ).
-8. **Runtime (Hendrix, RPG Maker MV/MZ)**: a project-page panel merges translations into the existing `game_messages.csv`, and can install/check/uninstall a **locally supplied** Hendrix plugin via `tools/01-RPGMaker/scripts/install_rpgmaker_tools.py`. The paid plugin is never bundled or shipped in patches; path is configurable under **Settings → Engine Tools**.
+8. **Runtime (Hendrix, RPG Maker MV/MZ)**: a project-page panel merges translations into the existing `game_messages.csv`, and can install/check/uninstall a **locally supplied** Hendrix plugin via `tools/01-RPGMaker/scripts/install_rpgmaker_tools.py`. The paid plugin is never bundled or shipped in patches; path is configurable under **Settings → Engine Tools**. **Coverage check** estimates exact + Partial Matching hits, lists uncovered samples (e.g. remaining Japanese lines), and can export the uncovered list as CSV.
 9. **Help manual** (side menu): a beginner-complete guide — localization pipeline overview, quick start, workbench shortcuts, glossary/translation memory, asset extraction, per-engine patch deployment and how to run the translated game, FAQ.
 
 ## Architecture
@@ -72,9 +73,9 @@ translator/
 │   ├── engines/              # engine adapter layer (extension point)
 │   │   ├── base.py           #   EngineAdapter: detect / extract / inject
 │   │   ├── jsonpath.py       #   json_path build/parse (shared by adapters)
-│   │   ├── rpgmaker/         #   MV/MZ: extractor + inject + Hendrix CSV + speaker-name scan
+│   │   ├── rpgmaker/         #   MV/MZ: extractor + inject + Hendrix CSV + names + coverage
 │   │   ├── pgmmv/            #   Pixel Game Maker MV: Twofish decrypt + locale text + letterLayout expansion
-│   │   ├── unity/            #   Unity (Mono): AssetStudioMod extraction + three inject strategies
+│   │   ├── unity/            #   Unity (Mono): AssetStudioMod + StreamingAssets language tables + inject strategies
 │   │   └── tyrano/           #   TyranoScript: pure-Python asar IO + line-level .ks extract/inject
 │   ├── inventory.py          # game-library scanner: engine + localization status
 │   ├── importer.py           # import MTool JSON / game_messages.csv / TSV
@@ -158,6 +159,7 @@ uv run python scripts/media_extract.py <game_dir> -o <out> --kinds cg,audio
 | POST | `/api/projects/{id}/import/apply` / `apply-upload` | import into project DB and/or merge game CSV |
 | GET | `/api/projects/{id}/names` | scan speaker names and missing translations |
 | POST | `/api/projects/{id}/names/apply` | merge speaker-name translations into CSV |
+| GET | `/api/projects/{id}/runtime/coverage?limit=&format=` | CSV exact/partial coverage stats; `format=csv` exports uncovered rows |
 
 ## Adding a New Engine
 

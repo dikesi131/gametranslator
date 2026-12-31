@@ -26,8 +26,8 @@ from datetime import datetime
 from pathlib import Path
 
 from ..base import EngineAdapter
-from ..jsonpath import pi, pk
-from . import fontfix
+from ..jsonpath import parse_path, pi, pk
+from . import fontfix, streaming
 from .atcache import dumps_autotranslator
 
 ROOT = Path(__file__).resolve().parents[4]  # D:\game_translate
@@ -49,6 +49,29 @@ SKIP_FIELD_RE = re.compile(
 )
 STREAM_SUFFIXES = (".resS", ".resource")
 MAX_SCAN_BYTES = 300 * 1024 * 1024
+NOISE_ASSET_RE = re.compile(r"(sdf|font|glyph|charset|material|shader|texture)", re.I)
+NOISE_FIELD_RE = re.compile(
+    r"(character_?table|chartable|glyph|fontdata|atlas|charset|faceinfo)", re.I
+)
+
+
+def _is_noise_entry(asset_name, keys, text):
+    """过滤字体字符集/编辑器字段/资源引用等非玩家可见文本。"""
+    if NOISE_ASSET_RE.search(asset_name or ""):
+        return True
+    field_path = ".".join(str(k) for k in keys)
+    if NOISE_FIELD_RE.search(field_path):
+        return True
+    if len(text) > 1000 and len(set(text)) > 150:
+        return True
+    if len(text) > 4000:
+        return True
+    stripped = text.strip()
+    if re.fullmatch(r"[0-9a-fA-F]{32}", stripped):
+        return True
+    return bool(
+        stripped.lower().endswith((".png", ".jpg", ".jpeg", ".asset", ".prefab", ".mat", ".json"))
+    )
 
 
 def find_assetstudio_cli(settings=None, override=None):
@@ -179,7 +202,13 @@ class UnityAdapter(EngineAdapter):
             )
 
         entries = self._parse_dumps(dump_dir)
-        meta = {"engine_detail": eid, "unity_version": self._unity_version(data_dir)}
+        lang = options.get("lang") or streaming.DEFAULT_LANG
+        entries.extend(streaming.extract_entries(root, data_dir, lang=lang))
+        meta = {
+            "engine_detail": eid,
+            "unity_version": self._unity_version(data_dir),
+            "streaming_lang_entries": sum(1 for e in entries if e["kind"] == "unity_lang"),
+        }
         app_info = data_dir / "app.info"
         if app_info.is_file():
             lines = app_info.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -210,6 +239,8 @@ class UnityAdapter(EngineAdapter):
             found = []
             self._walk(doc, [], found)
             for kind, keys, text in found:
+                if _is_noise_entry(asset_name, keys, text):
+                    continue
                 json_path = "$" + "".join(pk(k) if isinstance(k, str) else pi(k) for k in keys)
                 ctx = {"asset": asset_name, "field": ".".join(str(k) for k in keys)}
                 if pathid:
@@ -255,7 +286,12 @@ class UnityAdapter(EngineAdapter):
             out_root = root
 
         pairs, seen = [], set()
+        lang_entries = []
         for e in entries:
+            if e.get("kind") == "unity_lang":
+                if (e.get("translation") or "").strip():
+                    lang_entries.append(e)
+                continue
             src = e.get("source") or ""
             tr = e.get("translation") or ""
             if not tr.strip() or tr.strip() == src.strip() or src in seen:
@@ -299,8 +335,62 @@ class UnityAdapter(EngineAdapter):
                 result["files_written"].extend(ft["files"])
                 result["errors"].extend(ft["errors"])
 
+        # D. StreamingAssets 语言表（ID = text）写回
+        if "langfile" in formats and lang_entries:
+            lf = self._lang_patch(root, lang_entries, out_root, mode)
+            result["strategies"]["langfile"] = lf
+            result["files_written"].extend(lf["files"])
+            result["errors"].extend(lf["errors"])
+
         self._write_install_readme(out_root, result, lang)
         return result
+
+    def _lang_patch(self, root, lang_entries, out_root, mode):
+        groups = {}
+        errors = []
+        for entry in lang_entries:
+            rel = entry.get("file") or ""
+            tr = (entry.get("translation") or "").strip()
+            if not rel or not tr:
+                continue
+            try:
+                tokens = parse_path(entry.get("json_path") or "")
+                key = tokens[0][1]
+            except (ValueError, IndexError):
+                continue
+            groups.setdefault(rel, {})[str(key)] = tr
+
+        files = []
+        updated = 0
+        missing = []
+        root_resolved = Path(root).resolve()
+        for rel, updates in groups.items():
+            src = (root_resolved / rel).resolve()
+            try:
+                src.relative_to(root_resolved)
+            except ValueError:
+                errors.append(f"非法语言表路径: {rel}")
+                continue
+            if not src.is_file():
+                errors.append(f"语言表不存在: {rel}")
+                continue
+            dest = src if mode == "game" else Path(out_root) / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                info = streaming.write_table(
+                    dest,
+                    updates,
+                    backup=(mode == "game"),
+                    source=src if dest != src else None,
+                )
+            except (OSError, UnicodeDecodeError) as exc:
+                errors.append(f"{rel}: {exc}")
+                continue
+            if info["matched"]:
+                files.append(str(dest))
+            updated += info["matched"]
+            missing.extend(f"{rel}:{k}" for k in info["missing"])
+        return {"files": files, "updated": updated, "missing": missing, "errors": errors}
 
     def _static_patch(self, data_dir, pairs, out_root, mode):
         """等长字节补丁：仅当译文与原文 UTF-8 字节数完全相同时替换（结构零风险）"""
@@ -422,6 +512,15 @@ class UnityAdapter(EngineAdapter):
                 "（含在上述静态补丁文件中；TMP 为 Dynamic 模式，替换后自动支持新字体全部字形）",
                 "",
             ]
+        if "langfile" in st:
+            lf = st["langfile"]
+            lines += [
+                "【StreamingAssets 语言表】",
+                f"已更新 {lf.get('updated', 0)} 条语言表条目，共 {len(lf.get('files', []))} 个文件。",
+                "覆盖到游戏根目录对应路径即可（保留原文件注释与 BOM）。",
+                "",
+            ]
         lines += ["【还原】用原版文件覆盖回来即可（或 Steam 验证游戏文件完整性）。"]
+        out_root.mkdir(parents=True, exist_ok=True)
         (out_root / "安装说明.txt").write_text("\n".join(lines), encoding="utf-8")
         result["files_written"].append(str(out_root / "安装说明.txt"))

@@ -40,9 +40,14 @@
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="判断依据" min-width="260">
+      <el-table-column label="判断依据" min-width="240">
         <template #default="{ row }">
           <span class="muted small">{{ (row.evidence || []).join(' · ') }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="建议" width="200">
+        <template #default="{ row }">
+          <span class="small">{{ row.suggestion || '—' }}</span>
         </template>
       </el-table-column>
       <el-table-column label="操作" width="250" fixed="right">

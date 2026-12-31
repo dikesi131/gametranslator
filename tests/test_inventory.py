@@ -66,6 +66,9 @@ def main():
             assert by["rmmv_jp"]["status"] == "partial", by["rmmv_jp"]
             assert by["rmmv_mtool"]["status"] == "mtool_ready", by["rmmv_mtool"]
             assert by["rmmv_mtool"]["mtool"]["entries"] == 1
+            assert "导入" in by["rmmv_mtool"]["suggestion"]
+            assert "内置中文" in by["unity_builtin"]["suggestion"]
+            assert "暂不支持" in by["godot_game"]["suggestion"]
         print("=== INVENTORY TESTS PASSED ===")
     finally:
         shutil.rmtree(tmp)
