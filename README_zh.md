@@ -8,7 +8,7 @@
 
 ## 环境要求
 
-- [uv](https://docs.astral.sh/uv/)（负责 Python 工具链；`.python-version` 锁定 **CPython 3.11**，内置的 `pgmdec` 轮子也只面向 3.11）
+- [uv](https://docs.astral.sh/uv/)（负责 Python 工具链；`.python-version` 锁定 **CPython 3.11**，`vendor/` 里的 `pgmdec` 轮子只覆盖 CPython 3.11 的 win_amd64/linux_x86_64，macOS 上要做 PGMMV 解密需自行从源码编译）
 - **Node.js 22+** 与 npm——仅在需要自行构建 `frontend/dist` 时用到；发布压缩包已内置
 - 桌面环境与浏览器（应用会自动打开 `http://127.0.0.1:8765`）
 
@@ -226,12 +226,12 @@ uv run python scripts/media_extract.py <游戏目录> -o <输出> --kinds cg,aud
 
 ## 测试
 
-测试位于 `tests/`，全部是独立脚本（不用 pytest）：`uv run python tests/test_e2e.py`。每个 API 测试都会拉起隔离后端 + mock LLM，无需真实 API key。真实游戏冒烟通过 `GT_TEST_*` 环境变量开启（见 `tests/README.md`），未设置时自动跳过。覆盖范围：
+测试位于 `tests/`，全部是独立脚本（不用 pytest）：`uv run python tests/test_e2e.py`。每个 API 测试都会拉起隔离后端 + mock LLM，无需真实 API key。如果 shell 里设了 HTTP(S)/SOCKS 代理，跑测试前请先 unset——httpx 会继承 `ALL_PROXY`，在没装 `socksio` 时连 `127.0.0.1` 都会报错。真实游戏冒烟通过 `GT_TEST_*` 环境变量开启（见 `tests/README.md`），未设置时自动跳过。`tests/js/` 下的 JS 逻辑套件由 `node`（22+）执行，缺少 node 时自动跳过。覆盖范围：
 
 - **E2E 12 步**（自动拉起隔离后端实例 + 模拟 LLM，无需真实 API key）：设置连通 → 建项目/引擎识别 → 提取 → 筛选 → 人工翻译 → 术语表 → 批量机翻（并发）→ 统计/CSV → 回填 → 内容逐项验证（指令链扩展、索引位移、紧凑格式）→ 补丁回读 → 翻译记忆命中
 - **引擎集成**：PGMMV 解密/回填/letterLayout 扩充；Unity AutoTranslator 缓存格式/等长补丁/字体替换全链路、IL2CPP DummyDll 编排与缓存；Tyrano asar 读写/重打包；Godot PCK 解析/流式重打包/`.ks`+JSON 提取回填；资源提取三引擎（含真实游戏条件冒烟，未设置环境变量时自动跳过）
 - **作弊**：Cheat UI 增强版状态/安装/dry-run/强制升级/卸载隔离；回想/事件扫描、单个执行与当前地图批量满足条件/去重快照恢复/已解锁未解锁筛选；存档备份/自动备份/恢复/清理；ValueLocks 角色敌人全数值锁与持久化；数据库结构化扩展与原始 JSON override；MV/MZ 与 Unity ES3 离线存档读取/编辑/备份/恢复
-- **产品化**：本地 API token 鉴权/Host 校验（token 仅请求头）、API Key 密钥存储/keyring fallback 迁移与 config 脱敏、诊断包导出与日志脱敏、首次启动/外部工具检测、回填预览沙箱复用/验证/自动备份/清理/强制确认回滚、多引擎回填测试、跨引擎 QA 规则配置与缓存、项目流程概览/下一步建议、统一后台任务进度与取消、上下文与术语/TM建议、查找替换预览、翻译估算/失败重试、界面中/英/日切换、发布打包脚本
+- **产品化**：本地 API token 鉴权/Host 校验（token 仅请求头）、API Key 密钥存储（默认 0600 `secrets.json`，仅在自行安装 `keyring` 后才走系统密钥链）/fallback 迁移与 config 脱敏、诊断包导出与日志脱敏、首次启动/外部工具检测、回填预览沙箱复用/验证/自动备份/清理/强制确认回滚、多引擎回填测试、跨引擎 QA 规则配置与缓存、项目流程概览/下一步建议、统一后台任务进度与取消、上下文与术语/TM建议、查找替换预览、翻译估算/失败重试、界面中/英/日切换、发布打包脚本
 - **API**：目录浏览、MTool 导出、术语批量导入冲突裁决、设置持久化、资源提取后台任务
 
 ## 依赖管理（uv）

@@ -8,7 +8,7 @@ Stack: FastAPI + SQLite backend · Vue 3 + Element Plus frontend · any OpenAI-c
 
 ## Prerequisites
 
-- [uv](https://docs.astral.sh/uv/) (manages the Python toolchain — the project pins **CPython 3.11** in `.python-version`; the bundled `pgmdec` wheel only targets 3.11)
+- [uv](https://docs.astral.sh/uv/) (manages the Python toolchain — the project pins **CPython 3.11** in `.python-version`; the bundled `pgmdec` wheels are CPython 3.11 for win_amd64/linux_x86_64 only, so PGMMV decryption on macOS needs a source build)
 - **Node.js 22+** and npm — only needed to build `frontend/dist`; released archives ship it
 - A desktop session / browser (the app opens `http://127.0.0.1:8765`)
 
@@ -226,12 +226,12 @@ The frontend needs **zero changes**: the workbench operates generically on kind/
 
 ## Tests
 
-The suite lives in `tests/` and runs as standalone scripts (no pytest): `uv run python tests/test_e2e.py`. Each API test spins up an isolated backend + mock LLM, so no real API key is needed. Real-game smokes are opt-in via `GT_TEST_*` environment variables (see `tests/README.md`) and self-skip when unset. Coverage:
+The suite lives in `tests/` and runs as standalone scripts (no pytest): `uv run python tests/test_e2e.py`. Each API test spins up an isolated backend + mock LLM, so no real API key is needed. If your shell exports an HTTP(S)/SOCKS proxy, unset it for the test run — httpx inherits `ALL_PROXY` and then fails on `127.0.0.1` because `socksio` isn't a dependency. Real-game smokes are opt-in via `GT_TEST_*` environment variables (see `tests/README.md`) and self-skip when unset. The JS logic suite under `tests/js/` is executed by `node` (22+) and is skipped when node is missing. Coverage:
 
 - **12-step E2E** (spins up an isolated backend instance + mock LLM; no real API key needed): settings connectivity → project creation/engine detection → extract → filter → human translation → glossary → batch MT (concurrent) → stats/CSV → inject → per-item content verification (command-chain expansion, index shifts, compact format) → patch read-back → TM hits
 - **Per-engine integration**: PGMMV decrypt/inject/letterLayout; Unity AutoTranslator cache format / equal-length patch / font replacement full chain, IL2CPP DummyDll orchestration & caching; Tyrano asar IO / repack; Godot PCK parse / stream-repack / `.ks`+JSON extract+inject; asset extraction across three engines (real-game smoke tests auto-skip when the env vars are unset)
 - **Cheats**: Cheat UI enhanced status/install/dry-run/forced upgrade/uninstall isolation; recollection/event scanning, single-event play, current-map batch condition completion with deduplicated snapshot restore, unlocked/locked filter; in-game save backup/auto backup/restore/prune; ValueLocks actor/enemy extensions and persistence; extra structured database/raw JSON overrides; MV/MZ and Unity ES3 offline save list/read/edit/backup/restore
-- **Productization**: header-only local API token auth/Host guard, keyring-preferred secret storage with legacy fallback migration and config redaction, diagnostics bundle/log redaction, first-run wizard/tool detection, inject preview sandbox reuse/verify/auto-backup/pruning/force-confirmed rollback, multi-engine inject tests, configurable cached cross-engine QA, project overview/next-action, unified background task progress/cancel, context & glossary/TM suggestions, previewed find/replace, translation estimate & retry-failed, zh/en/ja UI switcher, release packaging script
+- **Productization**: header-only local API token auth/Host guard, secret storage (0600 `secrets.json` by default, OS keyring only if you install `keyring`) with legacy fallback migration and config redaction, diagnostics bundle/log redaction, first-run wizard/tool detection, inject preview sandbox reuse/verify/auto-backup/pruning/force-confirmed rollback, multi-engine inject tests, configurable cached cross-engine QA, project overview/next-action, unified background task progress/cancel, context & glossary/TM suggestions, previewed find/replace, translation estimate & retry-failed, zh/en/ja UI switcher, release packaging script
 - **API**: directory browsing, MTool export, glossary batch import with conflict arbitration, settings persistence, media-extraction background jobs
 
 ## Dependency Management (uv)
