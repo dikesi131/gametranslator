@@ -9,6 +9,9 @@ __pycache__/
 data/
 config.json
 config.json.tmp
+# keyring 不可用时的密钥回退文件（明文 API key，绝不入库）
+secrets.json
+secrets.json.tmp
 
 # 测试运行产物（测试源码已纳入仓库）
 .test-artifacts/

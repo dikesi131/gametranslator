@@ -6,6 +6,14 @@
 
 技术栈：FastAPI + SQLite 后端 · Vue 3 + Element Plus 前端 · OpenAI 兼容翻译接口。
 
+## 环境要求
+
+- [uv](https://docs.astral.sh/uv/)（负责 Python 工具链；`.python-version` 锁定 **CPython 3.11**，内置的 `pgmdec` 轮子也只面向 3.11）
+- **Node.js 22+** 与 npm——仅在需要自行构建 `frontend/dist` 时用到；发布压缩包已内置
+- 桌面环境与浏览器（应用会自动打开 `http://127.0.0.1:8765`）
+
+Windows、Linux、macOS（含 Apple Silicon）均可运行；各引擎的平台差异见[已知边界](#已知边界)。AssetStudioMod、Il2CppDumper 等外部工具**不随仓库分发**，见快速开始下方的说明。
+
 ## 快速开始
 
 ```sh
@@ -37,7 +45,7 @@ uv run ty check backend             # 类型检查
 >
 > 跨平台提示：`uv sync` 会从 `vendor/` 安装当前平台对应的 `pgmdec` 轮子（Linux x86_64 / Windows x64，CPython 3.11）。Linux/macOS 做 Unity 静态提取需官方 AssetStudioMod CLI（net10 构建）+ .NET 10 Runtime；Linux 下 Il2CppDumper 可用 .dll 版配合 dotnet 运行（在设置填写 dotnet 路径）。BepInEx/XUnity AutoTranslator 运行时补丁仅支持 Windows；Linux 原生请用等长/字体静态方案，或用 Proton 运行游戏。
 >
-> 安全与首次启动：首次运行会显示设置向导并检测外部工具；Windows/macOS（或 Linux 显式设置 `GT_SECRET_BACKEND=keyring`）优先使用系统密钥链，否则回退到权限 0600 的 `secrets.json`，不会写入 `config.json`/数据库。本地服务只监听 `127.0.0.1`，启动器通过 URL **hash 片段**传入随机 API token（不会发送到服务端/访问日志），API 请求使用 `X-GT-Token` 请求头，下载通过带鉴权的 Blob 请求完成。另有轮转日志脱敏与「设置 → 导出诊断包」。
+> 安全与首次启动：首次运行会显示设置向导并检测外部工具。API Key **绝不写入** `config.json` 或数据库；由于 `keyring` 并非声明依赖，各系统默认使用与配置文件同目录、权限 0600 的 `secrets.json`（已在 `.gitignore` 中），自行安装 `keyring` 后设 `GT_SECRET_BACKEND=keyring` 才会改用系统密钥链。本地服务只监听 `127.0.0.1`，启动器通过 URL **hash 片段**传入随机 API token（不会发送到服务端/访问日志），API 请求使用 `X-GT-Token` 请求头，下载通过带鉴权的 Blob 请求完成。另有轮转日志脱敏与「设置 → 导出诊断包」。
 >
 > 发布打包：`uv run python scripts/build_release.py` 生成源码发布 zip（含 `frontend/dist` 与许可证，排除 `config.json`/`data/`）；安装 PyInstaller 后在 Windows 上运行可额外生成免安装便携包（`portable.flag` 将数据保存在程序同级 `data/`）。GitHub Actions `release.yml` 提供 Linux 测试与 Windows 便携包构建模板。
 
@@ -248,10 +256,21 @@ uv run <cmd>                             # 在 .venv 中运行任意命令，无
 - 作弊：目前仅支持 RPG Maker MV/MZ 本地单人游戏；内置增强版包含上游 Cheat UI v1.14.1（MIT，保留许可与上游说明）；游戏内存档备份仅支持 NW.js 桌面版；原始 JSON 编辑不做字段校验，可能破坏游戏逻辑；存档编辑仅覆盖金钱/道具/武器/防具/开关/变量，编辑前必须关闭游戏
 - 资源提取：Unity 大型游戏首次导出耗时数分钟且占磁盘（DAINSLAVE 视频 2.7GB 级；有缓存后 CG 提取实测 <5s），任务在后台线程执行、可随时取消；Sprite 与 Texture2D 有图集重复，只要立绘/背景时可后续加过滤；任务状态存内存，重启后端后进行中任务丢失（产物文件保留）
 - 机翻返回数量与输入不符时整批记为失败（可调小 batch_size 或在界面重试）
-- 单用户本地工具：无鉴权，仅监听 127.0.0.1
+- 单用户本地工具：仅监听 `127.0.0.1`，并用每次启动随机生成的 API token 守护接口；这是防止本机其他程序误访问，**不是**多用户安全加固。不要把它放到反向代理之后，也不要改绑局域网地址。
 - 跨平台：PGMMV 加密资源依赖 `vendor/` 中的 x86_64 轮子（CPython 3.11），其他架构需从源码编译 `pgmdec`；Unity AutoTranslator 运行时补丁仍仅支持 Windows。
 - 免费降级接口是非官方端点，可能变更或限流：MyMemory 有匿名日额度，Google 在部分网络不可达。降级译文按行翻译、不注入术语表，且文本会发送到第三方公开接口；不接受时可在设置中关闭。
 - Hendrix 运行时汉化依赖**付费商业插件**（Sang Hendrix）。应用只调用本机安装器/插件路径，绝不提交或分发插件；写入 CSV 时默认合并并保留游戏里已有的行。
+
+## 本仓库**不包含**什么
+
+这是一个**工具**，不是汉化补丁包，仓库里没有任何受版权保护的游戏内容：
+
+- **不含游戏数据**——没有 ROM、游戏压缩包、`.rpgsave` 存档、解包素材或项目数据库；`data/`、`config.json`、`secrets.json` 均按设计被 git 忽略。
+- **不含付费或不可再分发的插件**——Hendrix（Sang Hendrix）是付费商业插件，应用只调用你本机的路径，切勿提交或分发。
+- **第三方工具只列下载来源，不放二进制**——AssetStudioMod、Il2CppDumper、GodotPCKExplorer、GDRE Tools 需自行从上游获取。
+- **已随仓库保留的署名**——内置的增强版作弊层是 Cheat UI v1.14.1 的 MIT 分支（`backend/cheat/bundled/`，含 `UPSTREAM.md` 与 `LICENSE-CheatUI.txt`），`vendor/` 内是带 sha256 记录的 MIT 许可 `pgmdec` 轮子；再分发时请保留这些声明。
+
+对你没有权利处理的游戏进行汉化、或分发解包得到的受版权素材，责任自负。请用于自己购买的游戏，或个人学习/已获授权的同人翻译。
 
 ## 许可证
 

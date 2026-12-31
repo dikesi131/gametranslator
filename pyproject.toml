@@ -1,7 +1,7 @@
 [project]
 name = "translator"
-version = "0.1.0"
-description = "游戏汉化工作台：提取 → 机翻 → 校对 → 回填（当前支持 RPG Maker MV/MZ）"
+version = "0.2.0"  # 与 backend/__init__.py 保持一致（build_release.py 以后者为唯一来源）
+description = "游戏汉化工作台：提取 → 机翻 → 校对 → 回填（支持 RPG Maker MV/MZ、PGMMV、Unity、Tyrano、Godot）"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.165.0",

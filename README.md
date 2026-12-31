@@ -6,6 +6,14 @@ An all-in-one **local web app** for the full game-localization pipeline: **extra
 
 Stack: FastAPI + SQLite backend · Vue 3 + Element Plus frontend · any OpenAI-compatible translation API.
 
+## Prerequisites
+
+- [uv](https://docs.astral.sh/uv/) (manages the Python toolchain — the project pins **CPython 3.11** in `.python-version`; the bundled `pgmdec` wheel only targets 3.11)
+- **Node.js 22+** and npm — only needed to build `frontend/dist`; released archives ship it
+- A desktop session / browser (the app opens `http://127.0.0.1:8765`)
+
+Works on Windows, Linux and macOS (Apple Silicon included). Per-engine platform caveats are listed under [Known Limits](#known-limits); external tools (AssetStudioMod, Il2CppDumper) are **not** vendored — see the note below the Quick Start.
+
 ## Quick Start
 
 ```sh
@@ -37,7 +45,7 @@ uv run ty check backend             # type check
 >
 > Cross-platform notes: `uv sync` installs the platform-specific `pgmdec` wheel bundled in `vendor/` (Linux x86_64 / Windows x64, CPython 3.11). Unity static extraction on Linux/macOS needs the official AssetStudioMod CLI (net10 build) plus the .NET 10 runtime; on Linux, run Il2CppDumper via its .dll build with dotnet (set the dotnet path in Settings if needed). The BepInEx/XUnity AutoTranslator runtime route is Windows-only; on Linux use the static/font strategies or run the game under Proton.
 >
-> Security & first run: the first launch opens a setup wizard and detects external tools. On Windows/macOS (or Linux when `GT_SECRET_BACKEND=keyring`) the API key is stored in the OS keyring; otherwise a 0600 `secrets.json` fallback is used — never `config.json`/SQLite. The local server binds `127.0.0.1`; the launcher passes a random per-launch API token in the URL **hash fragment** (never sent to the server/access log), API calls use the `X-GT-Token` header, and downloads use authenticated Blob fetches. Rotating redacted logs and Settings → Export Diagnostics are included.
+> Security & first run: the first launch opens a setup wizard and detects external tools. The API key is **never** written to `config.json` or SQLite: `keyring` is not a declared dependency, so every OS defaults to a 0600 `secrets.json` next to the config file (git-ignored); if you install `keyring` yourself, set `GT_SECRET_BACKEND=keyring` to opt into the OS keychain. The local server binds `127.0.0.1`; the launcher passes a random per-launch API token in the URL **hash fragment** (never sent to the server/access log), API calls use the `X-GT-Token` header, and downloads use authenticated Blob fetches. Rotating redacted logs and Settings → Export Diagnostics are included.
 >
 > Release packaging: `uv run python scripts/build_release.py` builds a source release zip (including `frontend/dist` and licenses, excluding `config.json`/`data/`); with PyInstaller installed on Windows it also builds a portable zip (`portable.flag` keeps user data under the app's `data/`). `.github/workflows/release.yml` provides a Linux test + Windows portable build template.
 
@@ -245,10 +253,21 @@ uv run <cmd>                             # run any command inside .venv, no acti
 - Cheats: RPG Maker MV/MZ local single-player games only for now; the bundled enhanced edition includes upstream Cheat UI v1.14.1 (MIT, license/upstream notice preserved); in-game save backups require desktop NW.js; raw JSON editing has no field validation and may break game logic; the offline save editor covers gold/items/weapons/armors/switches/variables only — close the game before editing
 - Asset extraction: first Unity export of a large game takes minutes and disk space (DAINSLAVE-class videos ≈ 2.7 GB; cached CG extraction < 5 s in practice); jobs run in background threads and are cancellable; Sprite and Texture2D overlap in atlases (filtering can be added later); job state lives in memory — a backend restart loses in-flight jobs (produced files remain)
 - If a batch MT response count mismatches the input, the whole batch is marked failed (reduce batch_size or retry in UI)
-- Single-user local tool: no auth, listens on 127.0.0.1 only
+- Single-user local tool: it binds `127.0.0.1` only and guards the API with a random per-launch token — that keeps stray local requests out, but it is **not** multi-user hardening. Don't put it behind a reverse proxy or rebind it to a LAN address.
 - Cross-platform: PGMMV encrypted resources require the x86_64 wheel in `vendor/` (CPython 3.11); other architectures must build `pgmdec` from source. Unity AutoTranslator runtime patching remains Windows-only.
 - Free fallback endpoints are unofficial and may change or rate-limit: MyMemory has an anonymous daily quota, and Google is unreachable from some networks. Fallback translations are per-line, do not receive the glossary, and are sent to third-party services; disable the feature in Settings if that is unacceptable.
 - Hendrix runtime localization uses a **paid commercial plugin** (Sang Hendrix). The app only calls a local installer/plugin path; never commit or distribute the plugin. Existing `game_messages.csv` rows are merged and preserved by default.
+
+## What This Repository Does **Not** Contain
+
+This is a **tool**, not a patch pack. Nothing proprietary ships here:
+
+- **No game data** — no ROMs, archives, `.rpgsave` files, screenshots of extracted assets, or project databases. `data/`, `config.json` and `secrets.json` are git-ignored by design.
+- **No paid or redistributable plugins** — Hendrix (Sang Hendrix) is a commercial plugin; the app only drives a path you provide locally. Never commit or redistribute it.
+- **Third-party binaries are download lists, not files** — AssetStudioMod, Il2CppDumper, GodotPCKExplorer and GDRE Tools must be fetched by the user from their upstream repositories.
+- **Attribution that *is* bundled** — the enhanced RPG Maker cheat layer is an MIT-licensed fork of Cheat UI v1.14.1 (`backend/cheat/bundled/`, with `UPSTREAM.md` and `LICENSE-CheatUI.txt`), and `vendor/` holds MIT-licensed `pgmdec` wheels with their hashes. Keep those notices if you redistribute.
+
+Localizing a game you do not own the rights to, or distributing extracted copyrighted assets, is on you. Use it on games you bought, for personal or authorized fan-translation work.
 
 ## License
 
