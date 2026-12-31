@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from . import db
-from .api import entries, fs, glossary, media, projects, translate
+from .api import entries, fs, glossary, media, projects, runtime, translate
 from .api import settings as settings_api
 
 
@@ -27,6 +27,7 @@ app = FastAPI(title="GameTranslator", version="0.1.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 app.include_router(projects.router)
+app.include_router(runtime.router)
 app.include_router(entries.router)
 app.include_router(fs.router)
 app.include_router(glossary.router)

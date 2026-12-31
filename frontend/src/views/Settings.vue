@@ -110,6 +110,22 @@
                     placeholder="留空自动发现：tools/04-Unity/AssetStudioMod_*/CLI/AssetStudioModCLI.exe" />
           <div class="muted small">Unity 游戏文本提取依赖 AssetStudioMod CLI（下载地址见 tools/04-Unity/README.md）</div>
         </el-form-item>
+        <el-form-item label="RPG Maker 安装器">
+          <el-input v-model="form.rpgmaker_installer_path"
+                    placeholder="留空自动发现 tools/01-RPGMaker/scripts/install_rpgmaker_tools.py 或 ~/softwares/" />
+          <div class="muted small">运行时汉化（Hendrix）的安装/检查/卸载脚本</div>
+        </el-form-item>
+        <el-form-item label="Hendrix 插件">
+          <el-input v-model="form.hendrix_plugin_path"
+                    placeholder="留空自动发现 ~/softwares/hendrix/Hendrix_Localization.js" />
+          <div class="muted small">
+            Hendrix 是付费商业插件，仅限本机个人使用；不要随补丁/仓库分发。
+          </div>
+        </el-form-item>
+        <el-form-item label="名字窗口插件">
+          <el-input v-model="form.hendrix_name_window_path"
+                    placeholder="可选；留空自动发现 ~/softwares/hendrix/Hendrix_NameWindow.js" />
+        </el-form-item>
       </el-form>
     </el-card>
   </div>
@@ -127,6 +143,9 @@ const form = ref({
   fallback_enabled: true,
   fallback_providers: ['bing', 'mymemory', 'google'],
   assetstudio_cli_path: '',
+  rpgmaker_installer_path: '',
+  hendrix_plugin_path: '',
+  hendrix_name_window_path: '',
   system_prompt: '',
 })
 const defaultPrompt = ref('')

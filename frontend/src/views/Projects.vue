@@ -34,18 +34,21 @@
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="400" fixed="right">
+      <el-table-column label="操作" width="480" fixed="right">
         <template #default="{ row }">
           <el-button size="small" type="primary" @click="$router.push(`/project/${row.id}`)">工作台</el-button>
           <el-button size="small" :loading="extracting === row.id" @click="extract(row)">提取</el-button>
           <el-button size="small" type="success" @click="openInject(row)">回填</el-button>
           <el-button size="small" @click="openMedia(row)">资源</el-button>
+          <el-button v-if="row.engine.startsWith('rpgmaker')" size="small"
+                     @click="openRuntime(row)">运行时</el-button>
           <el-dropdown style="margin: 0 12px 0 12px" @command="(c) => doExport(row, c)">
             <el-button size="small">导出<el-icon><ArrowDown /></el-icon></el-button>
             <template #dropdown>
               <el-dropdown-menu>
                 <el-dropdown-item command="csv">CSV（Excel）</el-dropdown-item>
                 <el-dropdown-item command="json">JSON（含定位信息）</el-dropdown-item>
+                <el-dropdown-item v-if="row.engine.startsWith('rpgmaker')" command="hendrix">Hendrix CSV（game_messages.csv）</el-dropdown-item>
                 <el-dropdown-item v-if="!row.engine.startsWith('unity')" command="mtool">MTool 格式（原文→译文）</el-dropdown-item>
               </el-dropdown-menu>
             </template>
@@ -222,6 +225,78 @@
         <el-button v-if="!mediaJob.running" type="primary" @click="startMedia">开始提取</el-button>
       </template>
     </el-dialog>
+
+    <!-- 运行时汉化（Hendrix） -->
+    <el-dialog v-model="showRuntime" title="运行时汉化（Hendrix）" width="720px" append-to-body>
+      <el-alert type="warning" :closable="false" show-icon style="margin-bottom: 10px">
+        <template #title>仅限本机个人使用</template>
+        Hendrix 是付费商业插件，不要随补丁/仓库分发。安装器会直接修改游戏目录并写入固定备份
+        （plugins.js.bak-i18n、game_messages.csv.bak-telegames 等）。
+      </el-alert>
+
+      <div v-if="runtimeStatus" class="runtime-status">
+        <div>
+          引擎 <b>{{ runtimeStatus.engine }}</b> ·
+          CSV
+          <b>{{ runtimeStatus.csv_exists ? `${runtimeStatus.csv_rows} 行` : '未生成' }}</b> ·
+          插件 <b>{{ runtimeStatus.plugin_installed ? '已安装' : '未安装' }}</b> ·
+          DB 已翻译 <b>{{ runtimeStatus.database_translations }}</b>
+        </div>
+        <div class="muted small">
+          安装器：{{ runtimeStatus.installer_available ? '可用' : '未找到' }} ·
+          Hendrix 插件：{{ runtimeStatus.hendrix_plugin_available ? '可用' : '未找到' }}
+          <br>{{ runtimeStatus.csv_path }}
+        </div>
+      </div>
+
+      <el-form label-width="110px" style="margin-top: 8px">
+        <el-form-item label="译文列">
+          <el-select v-model="runtimeForm.lang_column" style="width: 140px">
+            <el-option label="zh_TW（Hendrix 默认）" value="zh_TW" />
+            <el-option label="jp" value="jp" />
+            <el-option label="en" value="en" />
+          </el-select>
+          <span class="muted small" style="margin-left: 8px">
+            插件 Languages 里配置的语言 Symbol 需与列名一致
+          </span>
+        </el-form-item>
+        <el-form-item label="默认语言">
+          <el-select v-model="runtimeForm.default_language" style="width: 140px">
+            <el-option label="中文（zh_TW）" value="zh_TW" />
+            <el-option label="日语（jp）" value="jp" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="安装选项">
+          <el-checkbox v-model="runtimeForm.partial_matching">Partial Matching</el-checkbox>
+          <el-checkbox v-model="runtimeForm.use_cache">翻译缓存</el-checkbox>
+          <el-checkbox v-model="runtimeForm.install_name_window">名字窗口补丁（MV）</el-checkbox>
+        </el-form-item>
+        <el-form-item label="其他">
+          <el-checkbox v-model="runtimeForm.force">force（替换不同插件/文件）</el-checkbox>
+          <el-checkbox v-model="runtimeForm.reset_config">重置 config.rpgsave（备份后删除）</el-checkbox>
+        </el-form-item>
+      </el-form>
+
+      <el-space wrap>
+        <el-button size="small" :loading="runtimeBusy" @click="runtimeSync(true)">预览合并</el-button>
+        <el-button size="small" type="primary" :loading="runtimeBusy" @click="runtimeSync(false)">
+          写入 / 更新 CSV
+        </el-button>
+        <el-button size="small" :loading="runtimeBusy" @click="runtimeInstall(true)">预览安装</el-button>
+        <el-button size="small" type="success" :loading="runtimeBusy" @click="runtimeInstall(false)">
+          执行安装 / 修复
+        </el-button>
+        <el-button size="small" :loading="runtimeBusy" @click="runtimeCheck">检查</el-button>
+        <el-button size="small" type="danger" plain :loading="runtimeBusy" @click="runtimeUninstall">
+          卸载
+        </el-button>
+      </el-space>
+
+      <pre v-if="runtimeLog" class="runtime-log">{{ runtimeLog }}</pre>
+      <template #footer>
+        <el-button @click="showRuntime = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -255,6 +330,22 @@ const showMedia = ref(false)
 const mediaForm = ref({ kinds: ['cg', 'audio', 'video'], out_dir: '', audio_format: 'wav', image_format: 'png' })
 const mediaJob = ref({ running: false, stage: '', done: 0, total: 0, error: null, report: null })
 let mediaPoll = null
+
+// ---- 运行时汉化（Hendrix）----
+const showRuntime = ref(false)
+const runtimeProject = ref(null)
+const runtimeStatus = ref(null)
+const runtimeBusy = ref(false)
+const runtimeLog = ref('')
+const runtimeForm = ref({
+  lang_column: 'zh_TW',
+  default_language: 'zh_TW',
+  partial_matching: true,
+  use_cache: true,
+  install_name_window: true,
+  force: false,
+  reset_config: false,
+})
 
 function parentDir(p) {
   const clean = (p || '').replace(/[\\/]+$/, '')
@@ -351,6 +442,92 @@ async function stopMedia() {
     await api.post(`/api/projects/${current.value.id}/media/stop`)
     ElMessage.info('已发送取消请求，任务将在当前文件处理后停止')
   } catch { /* 已提示 */ }
+}
+
+// ---- 运行时汉化（Hendrix）----
+async function openRuntime(row) {
+  runtimeProject.value = row
+  runtimeStatus.value = null
+  runtimeLog.value = ''
+  runtimeForm.value.lang_column = 'zh_TW'
+  showRuntime.value = true
+  await loadRuntimeStatus()
+}
+
+async function loadRuntimeStatus() {
+  if (!runtimeProject.value) return
+  try {
+    runtimeStatus.value = await api.get(`/api/projects/${runtimeProject.value.id}/runtime/status`)
+  } catch { /* 已提示 */ }
+}
+
+function runtimeResult(r, title, partialOk = false) {
+  let text = r.log || JSON.stringify(r, null, 2)
+  if (r.csv_error) text += `\nCSV: ${r.csv_error}`
+  if (r.csv) text += `\nCSV 统计: ${JSON.stringify(r.csv)}`
+  runtimeLog.value = text
+  if (r.ok === false) {
+    if (partialOk) ElMessage.warning(`${title}：未安装/部分失败`)
+    else ElMessage.error(`${title}：失败`)
+  } else {
+    ElMessage.success(title)
+  }
+  loadRuntimeStatus()
+}
+
+async function runtimeSync(dry) {
+  runtimeBusy.value = true
+  try {
+    const r = await api.post(`/api/projects/${runtimeProject.value.id}/runtime/sync-csv`, {
+      lang_column: runtimeForm.value.lang_column,
+      dry_run: dry,
+    })
+    runtimeResult(r, dry ? '合并预览完成' : 'CSV 已写入')
+  } catch { /* 已提示 */ } finally {
+    runtimeBusy.value = false
+  }
+}
+
+async function runtimeInstall(dry) {
+  runtimeBusy.value = true
+  try {
+    const r = await api.post(`/api/projects/${runtimeProject.value.id}/runtime/install`, {
+      ...runtimeForm.value,
+      dry_run: dry,
+    })
+    runtimeResult(r, dry ? '安装预览完成' : '安装/修复完成')
+  } catch { /* 已提示 */ } finally {
+    runtimeBusy.value = false
+  }
+}
+
+async function runtimeCheck() {
+  runtimeBusy.value = true
+  try {
+    const r = await api.post(`/api/projects/${runtimeProject.value.id}/runtime/check`, {})
+    runtimeResult(r, '检查完成', true)
+  } catch { /* 已提示 */ } finally {
+    runtimeBusy.value = false
+  }
+}
+
+async function runtimeUninstall() {
+  try {
+    await ElMessageBox.confirm(
+      '将恢复安装器生成的备份并删除 Hendrix / CSV / 名字窗口插件。确定继续？',
+      '卸载运行时汉化',
+      { type: 'warning' },
+    )
+  } catch {
+    return
+  }
+  runtimeBusy.value = true
+  try {
+    const r = await api.post(`/api/projects/${runtimeProject.value.id}/runtime/uninstall`, {})
+    runtimeResult(r, '卸载完成')
+  } catch { /* 已提示 */ } finally {
+    runtimeBusy.value = false
+  }
 }
 
 const defaultOutDir = computed(() => {
@@ -543,5 +720,21 @@ onUnmounted(stopMediaPoll)
   float: left;
   line-height: 32px;
   max-width: 380px;
+}
+.runtime-status {
+  padding: 8px 10px;
+  background: var(--el-fill-color-light);
+  border-radius: 4px;
+}
+.runtime-log {
+  max-height: 260px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-size: 12px;
+  background: var(--el-fill-color-light);
+  padding: 8px;
+  margin-top: 10px;
+  border-radius: 4px;
 }
 </style>

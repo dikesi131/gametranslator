@@ -10,6 +10,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 from .. import db, engines
+from ..engines.rpgmaker import hendrix
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
@@ -162,7 +163,7 @@ def inject(pid: int, req: InjectReq):
 
 
 @router.get("/{pid}/export")
-def export(pid: int, format: str = "json"):
+def export(pid: int, format: str = "json", lang_column: str = "zh_TW"):
     _project_dict(pid)
     rows = db.query(
         """SELECT kind,file,json_path,context,source,translation,status
@@ -205,5 +206,19 @@ def export(pid: int, format: str = "json"):
             content=json.dumps(pairs, ensure_ascii=False, indent=2),
             media_type="application/json; charset=utf-8",
             headers={"Content-Disposition": f'attachment; filename="project_{pid}_mtool.json"'},
+        )
+    if format == "hendrix":
+        project = _project_dict(pid)
+        if not project["engine"].startswith("rpgmaker-"):
+            raise HTTPException(400, "Hendrix CSV 仅支持 RPG Maker MV/MZ 项目")
+        if lang_column not in hendrix.TRANSLATION_COLUMNS:
+            raise HTTPException(400, f"不支持的译文列: {lang_column}")
+        content, _ = hendrix.build_export(rows, lang_column)
+        return Response(
+            content=content,
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="project_{pid}_game_messages.csv"'
+            },
         )
     return {"project_id": pid, "count": len(rows), "entries": rows}

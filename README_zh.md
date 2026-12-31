@@ -51,8 +51,9 @@ uv run ty check backend             # 类型检查
    - 状态流转管理校对流程：`未翻 new → 机翻 mt → 已翻 done → 已校对 reviewed`
 4. **术语表**：全局 + 项目两级；支持**批量导入** JSON（`{"原文": "译文"}` 字典或 term/translation/note 数组）与 CSV（术语,译名,备注，可带表头/BOM）。同一作用域内术语唯一：导入译文与现有不同（或文件内同术语多译法）时判定为**冲突**——系统预检后弹出裁决窗口，由用户选择保留哪个译文（支持一键全保留现有/全用导入），未裁决的冲突跳过不写入。批量机翻时自动注入提示词，保证译名统一
 5. **回填**（项目页）：默认生成**增量补丁目录**（只写发生修改的 data/*.json，可直接打包分发）；也可选择直接覆盖游戏目录
-6. **导出**：CSV（带 BOM，Excel 直开）/ JSON（含定位信息）/ **MTool 格式**（`{"原文": "译文"}` JSON；仅非 Unity 项目显示——MTool 不支持 Unity）
-7. **帮助手册**（左侧菜单）：面向新手的完整指南——汉化流程总览、快速上手、工作台快捷键、术语表/翻译记忆、资源提取、各引擎回填产物的部署与运行汉化版游戏的方法、常见问题
+6. **导出**：CSV（带 BOM，Excel 直开）/ JSON（含定位信息）/ **MTool 格式**（`{"原文": "译文"}` JSON；仅非 Unity 项目显示——MTool 不支持 Unity）/ **Hendrix CSV**（RPG Maker MV/MZ 的 `game_messages.csv`）
+7. **运行时汉化（Hendrix，RPG Maker MV/MZ）**：项目页面板把译文合并进现有 `game_messages.csv`，并通过 `tools/01-RPGMaker/scripts/install_rpgmaker_tools.py` 安装/检查/卸载**本机提供的** Hendrix 插件。付费插件不会被打包或随补丁分发；路径可在「设置 → 引擎工具」配置。
+8. **帮助手册**（左侧菜单）：面向新手的完整指南——汉化流程总览、快速上手、工作台快捷键、术语表/翻译记忆、资源提取、各引擎回填产物的部署与运行汉化版游戏的方法、常见问题
 
 ## 架构
 
@@ -68,13 +69,13 @@ translator/
 │   ├── engines/              # 引擎适配层（扩展点）
 │   │   ├── base.py           #   EngineAdapter: detect / extract / inject
 │   │   ├── jsonpath.py       #   json_path 构造/解析（各适配器共用）
-│   │   ├── rpgmaker/mv_mz.py #   MV/MZ：动态加载 tools 脚本提取 + 回填实现
+│   │   ├── rpgmaker/         #   MV/MZ：提取 + 回填 + Hendrix CSV/合并支持
 │   │   ├── pgmmv/            #   Pixel Game Maker MV：Twofish 解密 + locale 文本 + letterLayout 扩充
 │   │   └── unity/            #   Unity(Mono)：AssetStudioMod 提取 + 四种回填策略
 │   │   └── tyrano/           #   TyranoScript：纯 Python asar 读写 + .ks 行级提取/回填
 │   ├── media/                  # 资源提取核心（CG/音频/视频，三引擎分发，CLI 与工作台 API 共用）
 │   ├── translate/            # 翻译提供商适配层（OpenAI 兼容 + 免费网页接口降级）
-│   └── api/                  # REST 路由：projects/entries/glossary/translate/media/settings
+│   └── api/                  # REST 路由：projects/entries/glossary/translate/media/runtime/settings
 ├── scripts/
 │   └── media_extract.py        # 资源一键提取 CLI（自动识别引擎）
 ├── frontend/                 # Vue3 + Element Plus + Vite
@@ -143,6 +144,9 @@ uv run python scripts/media_extract.py <游戏目录> -o <输出> --kinds cg,aud
 | GET / PUT | `/api/settings` | 设置读写（保存时同步 `config.json`；含 `skip_kinds` 机翻跳过分类） |
 | POST | `/api/settings/test` | LLM 连通性测试 |
 | POST | `/api/settings/test-fallback` | 测试免费降级接口（不保存设置） |
+| GET | `/api/projects/{id}/runtime/status` | RPG Maker 运行时/Hendrix 状态 |
+| POST | `/api/projects/{id}/runtime/sync-csv` | 合并译文并写入 `game_messages.csv` |
+| POST | `/api/projects/{id}/runtime/install|check|uninstall` | 调用本地 RPG Maker 工具安装器 |
 
 ## 扩展新引擎
 
@@ -190,6 +194,7 @@ uv run <cmd>                             # 在 .venv 中运行任意命令，无
 - 单用户本地工具：无鉴权，仅监听 127.0.0.1
 - 跨平台：PGMMV 加密资源依赖 `vendor/` 中的 x86_64 轮子（CPython 3.11），其他架构需从源码编译 `pgmdec`；Unity AutoTranslator 运行时补丁仍仅支持 Windows。
 - 免费降级接口是非官方端点，可能变更或限流：MyMemory 有匿名日额度，Google 在部分网络不可达。降级译文按行翻译、不注入术语表，且文本会发送到第三方公开接口；不接受时可在设置中关闭。
+- Hendrix 运行时汉化依赖**付费商业插件**（Sang Hendrix）。应用只调用本机安装器/插件路径，绝不提交或分发插件；写入 CSV 时默认合并并保留游戏里已有的行。
 
 ## 许可证
 

@@ -24,6 +24,7 @@ uv run python tests/test_e2e.py
 | `test_media.py` | RMMV 加解密、PGMMV 明文透传、真实游戏 CG 导出 |
 | `test_media_api.py` | 资源提取后台任务 API |
 | `test_free_web.py` | 免费翻译 provider 解析、占位符保护、拒译识别、链式降级（默认不联网） |
+| `test_hendrix.py` | RPG Maker Hendrix CSV 合并/写入/备份、布局检测、安装器参数与调用 |
 
 ## 环境变量
 

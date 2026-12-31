@@ -51,8 +51,9 @@ uv run ty check backend             # type check
    - Status flow drives the review process: `new → mt → done → reviewed`
 4. **Glossary**: global + per-project scopes; **batch import** from JSON (`{"source": "target"}` dicts or term/translation/note arrays) and CSV (term,translation,note; header/BOM tolerated). Terms are unique per scope: conflicting imports trigger a **pre-check + arbitration dialog** (keep old / take new / skip; one-click bulk choices available); unresolved conflicts are skipped, never silently overwritten. The glossary is injected into MT prompts for consistent terminology.
 5. **Inject** (project page): by default produces an **incremental patch directory** (only modified files, ready to distribute); optionally overwrites the game directory in place.
-6. **Export**: CSV (BOM, Excel-friendly) / JSON (with locating info) / **MTool format** (`{"source": "target"}` JSON; hidden for Unity projects — MTool does not support Unity).
-7. **Help manual** (side menu): a beginner-complete guide — localization pipeline overview, quick start, workbench shortcuts, glossary/translation memory, asset extraction, per-engine patch deployment and how to run the translated game, FAQ.
+6. **Export**: CSV (BOM, Excel-friendly) / JSON (with locating info) / **MTool format** (`{"source": "target"}` JSON; hidden for Unity projects — MTool does not support Unity) / **Hendrix CSV** (`game_messages.csv` for RPG Maker MV/MZ).
+7. **Runtime (Hendrix, RPG Maker MV/MZ)**: a project-page panel merges translations into the existing `game_messages.csv`, and can install/check/uninstall a **locally supplied** Hendrix plugin via `tools/01-RPGMaker/scripts/install_rpgmaker_tools.py`. The paid plugin is never bundled or shipped in patches; path is configurable under **Settings → Engine Tools**.
+8. **Help manual** (side menu): a beginner-complete guide — localization pipeline overview, quick start, workbench shortcuts, glossary/translation memory, asset extraction, per-engine patch deployment and how to run the translated game, FAQ.
 
 ## Architecture
 
@@ -68,13 +69,13 @@ translator/
 │   ├── engines/              # engine adapter layer (extension point)
 │   │   ├── base.py           #   EngineAdapter: detect / extract / inject
 │   │   ├── jsonpath.py       #   json_path build/parse (shared by adapters)
-│   │   ├── rpgmaker/         #   MV/MZ: vendored extractor + inject with command-chain rewriting
+│   │   ├── rpgmaker/         #   MV/MZ: extractor + inject + Hendrix CSV/merge support
 │   │   ├── pgmmv/            #   Pixel Game Maker MV: Twofish decrypt + locale text + letterLayout expansion
 │   │   ├── unity/            #   Unity (Mono): AssetStudioMod extraction + three inject strategies
 │   │   └── tyrano/           #   TyranoScript: pure-Python asar IO + line-level .ks extract/inject
 │   ├── media/                # asset extraction core (CG/audio/video, 3 engines; shared by API & CLI)
 │   ├── translate/            # translation providers (OpenAI-compatible + free-web fallback)
-│   └── api/                  # REST routes: projects/entries/glossary/translate/media/settings
+│   └── api/                  # REST routes: projects/entries/glossary/translate/media/runtime/settings
 ├── scripts/
 │   └── media_extract.py      # one-click asset extraction CLI (auto engine detection)
 ├── frontend/                 # Vue3 + Element Plus + Vite
@@ -143,6 +144,9 @@ uv run python scripts/media_extract.py <game_dir> -o <out> --kinds cg,audio
 | GET / PUT | `/api/settings` | settings read/write (synced to `config.json`; includes `skip_kinds`) |
 | POST | `/api/settings/test` | LLM connectivity test |
 | POST | `/api/settings/test-fallback` | probe free fallback providers (no save) |
+| GET | `/api/projects/{id}/runtime/status` | RPG Maker runtime/Hendrix status |
+| POST | `/api/projects/{id}/runtime/sync-csv` | merge translations into `game_messages.csv` |
+| POST | `/api/projects/{id}/runtime/install|check|uninstall` | call the local RPG Maker tools installer |
 
 ## Adding a New Engine
 
@@ -187,6 +191,7 @@ uv run <cmd>                             # run any command inside .venv, no acti
 - Single-user local tool: no auth, listens on 127.0.0.1 only
 - Cross-platform: PGMMV encrypted resources require the x86_64 wheel in `vendor/` (CPython 3.11); other architectures must build `pgmdec` from source. Unity AutoTranslator runtime patching remains Windows-only.
 - Free fallback endpoints are unofficial and may change or rate-limit: MyMemory has an anonymous daily quota, and Google is unreachable from some networks. Fallback translations are per-line, do not receive the glossary, and are sent to third-party services; disable the feature in Settings if that is unacceptable.
+- Hendrix runtime localization uses a **paid commercial plugin** (Sang Hendrix). The app only calls a local installer/plugin path; never commit or distribute the plugin. Existing `game_messages.csv` rows are merged and preserved by default.
 
 ## License
 
