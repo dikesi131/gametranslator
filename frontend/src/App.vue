@@ -6,6 +6,9 @@
         <el-menu-item index="/">
           <el-icon><FolderOpened /></el-icon>游戏项目
         </el-menu-item>
+        <el-menu-item index="/library">
+          <el-icon><Files /></el-icon>游戏库
+        </el-menu-item>
         <el-menu-item index="/glossary">
           <el-icon><Collection /></el-icon>术语表
         </el-menu-item>

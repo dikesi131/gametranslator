@@ -154,11 +154,25 @@ class RpgMakerMvMzAdapter(EngineAdapter):
         data = find_data_dir(game_dir)
         if data is None:
             return None
+        # 优先看 js/ 核心文件：MV 是 rpg_core.js，MZ 是 rmmz_*.js；
+        # 某些 MV 项目的 System.json 也带 advanced 字段，不能只靠它判断。
+        root = Path(game_dir)
+        js_dir = data.parent / "js"
+        if not js_dir.is_dir():
+            for cand in (root / "js", root / "www" / "js"):
+                if cand.is_dir():
+                    js_dir = cand
+                    break
+        if js_dir.is_dir():
+            if (js_dir / "rmmz_core.js").is_file() or any(js_dir.glob("rmmz_*.js")):
+                return "rpgmaker-mz"
+            if (js_dir / "rpg_core.js").is_file():
+                return "rpgmaker-mv"
         try:
             sysjson = json.loads((data / "System.json").read_text(encoding="utf-8"))
         except Exception:
             return None
-        # MZ 的 System.json 含 "advanced" 配置节，MV 没有
+        # 回退：MZ 的 System.json 通常含 "advanced" 配置节
         return "rpgmaker-mz" if isinstance(sysjson.get("advanced"), dict) else "rpgmaker-mv"
 
     def extract(self, game_dir, options=None):

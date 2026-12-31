@@ -8,7 +8,18 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from . import db
-from .api import entries, fs, glossary, media, projects, runtime, translate
+from .api import (
+    entries,
+    fs,
+    glossary,
+    imports,
+    inventory,
+    media,
+    names,
+    projects,
+    runtime,
+    translate,
+)
 from .api import settings as settings_api
 
 
@@ -28,6 +39,9 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 
 app.include_router(projects.router)
 app.include_router(runtime.router)
+app.include_router(names.router)
+app.include_router(imports.router)
+app.include_router(inventory.router)
 app.include_router(entries.router)
 app.include_router(fs.router)
 app.include_router(glossary.router)

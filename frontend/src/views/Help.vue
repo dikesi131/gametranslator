@@ -37,6 +37,11 @@
       <template #header>二、快速上手（第一次使用按这个顺序做）</template>
       <ol class="steps-list">
         <li>
+          <b>先扫描游戏库</b>：打开左侧「游戏库」，输入目录（如 <code>~/telegames</code>）扫描，
+          确认游戏是否已内置中文、已打中文补丁或已有 <code>翻译文件.json</code> / <code>game_messages.csv</code>；
+          已有翻译可在项目页「导入」直接复用，避免重复翻译。
+        </li>
+        <li>
           <b>配置翻译接口</b>：打开左侧「设置」，填写 LLM 的 Base URL、API Key、模型名
           （任何 OpenAI 兼容接口都可以，如 DeepSeek、通义千问、OpenAI、本地 Ollama 等），
           源语言选「日语」（或游戏实际语言），目标语言「简体中文」，点「测试连通性」确认变绿后保存。
@@ -306,6 +311,10 @@ const faqs = [
   {
     q: 'RPG Maker 的「运行时」和普通「回填」怎么选？',
     a: '普通回填直接修改 data/*.json，生成可分发补丁，适合大多数 MV/MZ 游戏。运行时汉化使用 Hendrix 插件读取 game_messages.csv，不改数据 JSON，适合插件会动态改写文本或想保留原数据的场景。Hendrix 是付费商业插件，只能使用自己购买的副本，不能随补丁分发；项目页「运行时」面板负责合并 CSV、安装/检查/卸载本机插件，写入前会备份。',
+  },
+  {
+    q: '游戏已经有中文或翻译文件了怎么办？',
+    a: '先在「游戏库」扫描：内置语言表（如 StreamingAssets/Lang/简体中文.txt）、BepInEx 中文补丁、Hendrix CSV、MTool 翻译文件都会被标记。MTool JSON / game_messages.csv / TSV 可在项目页「导入」预览并合并：精确匹配可写入项目条目，片段级翻译可合并到 game_messages.csv；MTool 的 MTool_Meta 元数据行会自动跳过。',
   },
   {
     q: '免费降级接口是什么？会额外收费吗？',

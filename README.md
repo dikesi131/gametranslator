@@ -40,8 +40,11 @@ uv run ty check backend             # type check
 ## Workflow
 
 1. **Settings**: pick a preset or fill in Base URL / API key / model (any OpenAI-compatible endpoint: DeepSeek, GPT, Qwen, SiliconFlow, local Ollama+sakura, …) and hit “Test connection”. Settings are **double-persisted**: SQLite + `config.json` (auto-restored from file after a DB reset or machine migration).
-2. **Projects**: create a project by typing a game directory or using the built-in directory browser (server-side browsing of local disks; recognizable game dirs are tagged). The engine is auto-detected and text is extracted on creation.
-3. **Workbench**:
+2. **Game Library**: scan a folder (e.g. `~/telegames`) to list games with engine, localization status (built-in Chinese / Chinese patch / runtime CSV / MTool file ready / partial / untranslated / unsupported), and evidence; add games as projects or open them. The scanner checks `StreamingAssets/Lang`, BepInEx files, `game_messages.csv`, `翻译文件.json`, kana ratio, etc.
+3. **Projects**: create a project by typing a game directory or using the built-in directory browser (server-side browsing of local disks; recognizable game dirs are tagged). The engine is auto-detected and text is extracted on creation.
+   - **Import existing translations** (project row → 导入): upload or pick `翻译文件.json` (MTool), `game_messages.csv`, or TSV; preview exact matches vs fragment entries (MTool `MTool_Meta*` skipped), then import into project entries, merge into the game CSV, or both.
+   - **Speaker names** (RPG Maker): scan MV `\N<name>` tags and MZ Show Text speaker names, show missing translations, and merge them into `game_messages.csv` (Runtime → 说话人名字).
+4. **Workbench**:
    - Filter entries by kind / file / status / keyword
    - Click a translation cell to edit; blur auto-saves (status → translated)
    - **Ctrl+Enter** quick flow: untranslated (with text entered) → translated; machine-translated (after editing) → reviewed; translated/reviewed only save text (no backwards/skipped transitions by design)
@@ -49,11 +52,11 @@ uv run ty check backend             # type check
    - “Machine-translate all untranslated” automatically skips configured categories (default: script/plugin_command/comment/note — non-player-visible text, saving model quota); explicitly selected entries are never skipped; live progress, cancellable
    - If an LLM batch fails, times out, returns a wrong count, or contains a refusal/empty item, the affected entries automatically fall back to free no-key endpoints (Bing → MyMemory → Google, configurable under **Settings → Free fallback**). With no LLM configured, batch MT can run in fallback-only mode
    - Status flow drives the review process: `new → mt → done → reviewed`
-4. **Glossary**: global + per-project scopes; **batch import** from JSON (`{"source": "target"}` dicts or term/translation/note arrays) and CSV (term,translation,note; header/BOM tolerated). Terms are unique per scope: conflicting imports trigger a **pre-check + arbitration dialog** (keep old / take new / skip; one-click bulk choices available); unresolved conflicts are skipped, never silently overwritten. The glossary is injected into MT prompts for consistent terminology.
-5. **Inject** (project page): by default produces an **incremental patch directory** (only modified files, ready to distribute); optionally overwrites the game directory in place.
-6. **Export**: CSV (BOM, Excel-friendly) / JSON (with locating info) / **MTool format** (`{"source": "target"}` JSON; hidden for Unity projects — MTool does not support Unity) / **Hendrix CSV** (`game_messages.csv` for RPG Maker MV/MZ).
-7. **Runtime (Hendrix, RPG Maker MV/MZ)**: a project-page panel merges translations into the existing `game_messages.csv`, and can install/check/uninstall a **locally supplied** Hendrix plugin via `tools/01-RPGMaker/scripts/install_rpgmaker_tools.py`. The paid plugin is never bundled or shipped in patches; path is configurable under **Settings → Engine Tools**.
-8. **Help manual** (side menu): a beginner-complete guide — localization pipeline overview, quick start, workbench shortcuts, glossary/translation memory, asset extraction, per-engine patch deployment and how to run the translated game, FAQ.
+5. **Glossary**: global + per-project scopes; **batch import** from JSON (`{"source": "target"}` dicts or term/translation/note arrays) and CSV (term,translation,note; header/BOM tolerated). Terms are unique per scope: conflicting imports trigger a **pre-check + arbitration dialog** (keep old / take new / skip; one-click bulk choices available); unresolved conflicts are skipped, never silently overwritten. The glossary is injected into MT prompts for consistent terminology.
+6. **Inject** (project page): by default produces an **incremental patch directory** (only modified files, ready to distribute); optionally overwrites the game directory in place.
+7. **Export**: CSV (BOM, Excel-friendly) / JSON (with locating info) / **MTool format** (`{"source": "target"}` JSON; hidden for Unity projects — MTool does not support Unity) / **Hendrix CSV** (`game_messages.csv` for RPG Maker MV/MZ).
+8. **Runtime (Hendrix, RPG Maker MV/MZ)**: a project-page panel merges translations into the existing `game_messages.csv`, and can install/check/uninstall a **locally supplied** Hendrix plugin via `tools/01-RPGMaker/scripts/install_rpgmaker_tools.py`. The paid plugin is never bundled or shipped in patches; path is configurable under **Settings → Engine Tools**.
+9. **Help manual** (side menu): a beginner-complete guide — localization pipeline overview, quick start, workbench shortcuts, glossary/translation memory, asset extraction, per-engine patch deployment and how to run the translated game, FAQ.
 
 ## Architecture
 
@@ -69,13 +72,15 @@ translator/
 │   ├── engines/              # engine adapter layer (extension point)
 │   │   ├── base.py           #   EngineAdapter: detect / extract / inject
 │   │   ├── jsonpath.py       #   json_path build/parse (shared by adapters)
-│   │   ├── rpgmaker/         #   MV/MZ: extractor + inject + Hendrix CSV/merge support
+│   │   ├── rpgmaker/         #   MV/MZ: extractor + inject + Hendrix CSV + speaker-name scan
 │   │   ├── pgmmv/            #   Pixel Game Maker MV: Twofish decrypt + locale text + letterLayout expansion
 │   │   ├── unity/            #   Unity (Mono): AssetStudioMod extraction + three inject strategies
 │   │   └── tyrano/           #   TyranoScript: pure-Python asar IO + line-level .ks extract/inject
+│   ├── inventory.py          # game-library scanner: engine + localization status
+│   ├── importer.py           # import MTool JSON / game_messages.csv / TSV
 │   ├── media/                # asset extraction core (CG/audio/video, 3 engines; shared by API & CLI)
 │   ├── translate/            # translation providers (OpenAI-compatible + free-web fallback)
-│   └── api/                  # REST routes: projects/entries/glossary/translate/media/runtime/settings
+│   └── api/                  # REST routes: projects/entries/glossary/translate/media/runtime/names/imports/inventory/settings
 ├── scripts/
 │   └── media_extract.py      # one-click asset extraction CLI (auto engine detection)
 ├── frontend/                 # Vue3 + Element Plus + Vite
@@ -147,6 +152,12 @@ uv run python scripts/media_extract.py <game_dir> -o <out> --kinds cg,audio
 | GET | `/api/projects/{id}/runtime/status` | RPG Maker runtime/Hendrix status |
 | POST | `/api/projects/{id}/runtime/sync-csv` | merge translations into `game_messages.csv` |
 | POST | `/api/projects/{id}/runtime/install|check|uninstall` | call the local RPG Maker tools installer |
+| GET | `/api/inventory?root=` | scan a game folder and classify localization status |
+| GET | `/api/projects/{id}/import/candidates` | list existing translation files in the game dir |
+| POST | `/api/projects/{id}/import/preview` / `preview-upload` | preview MTool JSON / CSV / TSV import |
+| POST | `/api/projects/{id}/import/apply` / `apply-upload` | import into project DB and/or merge game CSV |
+| GET | `/api/projects/{id}/names` | scan speaker names and missing translations |
+| POST | `/api/projects/{id}/names/apply` | merge speaker-name translations into CSV |
 
 ## Adding a New Engine
 

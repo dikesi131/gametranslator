@@ -25,6 +25,10 @@ uv run python tests/test_e2e.py
 | `test_media_api.py` | 资源提取后台任务 API |
 | `test_free_web.py` | 免费翻译 provider 解析、占位符保护、拒译识别、链式降级（默认不联网） |
 | `test_hendrix.py` | RPG Maker Hendrix CSV 合并/写入/备份、布局检测、安装器参数与调用 |
+| `test_engine_detect.py` | MV/MZ 判定（优先 `rpg_core.js` / `rmmz_*.js`） |
+| `test_names.py` | MV/MZ 说话人名字扫描、过滤命令标签、合并 CSV |
+| `test_imports.py` | MTool JSON / game_messages.csv / TSV 解析、预览与导入 API |
+| `test_inventory.py` | 游戏库扫描与汉化状态识别（内置中文/补丁/MTool/不支持等） |
 
 ## 环境变量
 

@@ -40,8 +40,11 @@ uv run ty check backend             # 类型检查
 ## 使用流程
 
 1. **设置**页：选预设或填 Base URL / API Key / 模型名（任何 OpenAI 兼容接口：DeepSeek、GPT、通义、硅基流动、本地 Ollama+sakura 等），点「测试连接」确认。设置**双层持久化**：数据库 + `config.json`（重置数据库或迁移机器后，启动时自动从文件恢复，无需重新配置）
-2. **项目**页新建项目：填游戏目录，或点「浏览」打开目录选择器选取（服务端浏览本机目录，可识别的 MV/MZ 游戏目录带标记）；自动识别引擎，创建后自动提取入库
-3. **工作台**：
+2. **游戏库**页：输入目录（如 `~/telegames`）扫描，列出每个游戏的引擎与汉化状态（已内置中文 / 已打中文补丁 / 运行时 CSV / 有 MTool 翻译文件待导入 / 部分汉化 / 未汉化 / 暂不支持）及判断依据；可直接加入项目或打开已有项目。扫描会检查 `StreamingAssets/Lang`、BepInEx、`game_messages.csv`、`翻译文件.json`、假名比例等
+3. **项目**页新建项目：填游戏目录，或点「浏览」打开目录选择器选取（服务端浏览本机目录，可识别的 MV/MZ 游戏目录带标记）；自动识别引擎，创建后自动提取入库
+   - **导入已有翻译**（项目行「导入」）：上传或选择 `翻译文件.json`（MTool）/ `game_messages.csv` / TSV；预览精确匹配与片段条目数（自动跳过 MTool 元数据），可导入项目条目、合并到游戏 CSV，或两者
+   - **说话人名字**（RPG Maker）：扫描 MV 的 `\N<名字>` 标签与 MZ Show Text 说话人名，列出缺失项并合并进 `game_messages.csv`（运行时 → 说话人名字）
+4. **工作台**：
    - 按 kind / 文件 / 状态 / 关键词筛选条目
    - 译文格点击即改、失焦自动保存（状态自动 → 已翻）
    - **Ctrl+Enter 快捷流转**：未翻（已输入译文）→ 已翻；机翻（修改确认后）→ 已校对；已翻/已校对状态仅保存文本、不再流转（业务上不允许回退或跳级）
@@ -49,11 +52,11 @@ uv run ty check backend             # 类型检查
    - 「机翻全部未翻译」自动跳过设置中配置的分类（默认 script/plugin_command/comment/note 等非玩家可见文本，不浪费模型额度）；勾选条目后「机翻选中」不受跳过限制；进度实时显示、可停止
    - LLM 请求失败、超时、返回数量不符，或单条译文为空/疑似拒译时，自动降级到免费接口（Bing → MyMemory → Google，可在「设置 → 翻译降级」调整）。未配置 LLM 时也可以直接用免费接口机翻
    - 状态流转管理校对流程：`未翻 new → 机翻 mt → 已翻 done → 已校对 reviewed`
-4. **术语表**：全局 + 项目两级；支持**批量导入** JSON（`{"原文": "译文"}` 字典或 term/translation/note 数组）与 CSV（术语,译名,备注，可带表头/BOM）。同一作用域内术语唯一：导入译文与现有不同（或文件内同术语多译法）时判定为**冲突**——系统预检后弹出裁决窗口，由用户选择保留哪个译文（支持一键全保留现有/全用导入），未裁决的冲突跳过不写入。批量机翻时自动注入提示词，保证译名统一
-5. **回填**（项目页）：默认生成**增量补丁目录**（只写发生修改的 data/*.json，可直接打包分发）；也可选择直接覆盖游戏目录
-6. **导出**：CSV（带 BOM，Excel 直开）/ JSON（含定位信息）/ **MTool 格式**（`{"原文": "译文"}` JSON；仅非 Unity 项目显示——MTool 不支持 Unity）/ **Hendrix CSV**（RPG Maker MV/MZ 的 `game_messages.csv`）
-7. **运行时汉化（Hendrix，RPG Maker MV/MZ）**：项目页面板把译文合并进现有 `game_messages.csv`，并通过 `tools/01-RPGMaker/scripts/install_rpgmaker_tools.py` 安装/检查/卸载**本机提供的** Hendrix 插件。付费插件不会被打包或随补丁分发；路径可在「设置 → 引擎工具」配置。
-8. **帮助手册**（左侧菜单）：面向新手的完整指南——汉化流程总览、快速上手、工作台快捷键、术语表/翻译记忆、资源提取、各引擎回填产物的部署与运行汉化版游戏的方法、常见问题
+5. **术语表**：全局 + 项目两级；支持**批量导入** JSON（`{"原文": "译文"}` 字典或 term/translation/note 数组）与 CSV（术语,译名,备注，可带表头/BOM）。同一作用域内术语唯一：导入译文与现有不同（或文件内同术语多译法）时判定为**冲突**——系统预检后弹出裁决窗口，由用户选择保留哪个译文（支持一键全保留现有/全用导入），未裁决的冲突跳过不写入。批量机翻时自动注入提示词，保证译名统一
+6. **回填**（项目页）：默认生成**增量补丁目录**（只写发生修改的 data/*.json，可直接打包分发）；也可选择直接覆盖游戏目录
+7. **导出**：CSV（带 BOM，Excel 直开）/ JSON（含定位信息）/ **MTool 格式**（`{"原文": "译文"}` JSON；仅非 Unity 项目显示——MTool 不支持 Unity）/ **Hendrix CSV**（RPG Maker MV/MZ 的 `game_messages.csv`）
+8. **运行时汉化（Hendrix，RPG Maker MV/MZ）**：项目页面板把译文合并进现有 `game_messages.csv`，并通过 `tools/01-RPGMaker/scripts/install_rpgmaker_tools.py` 安装/检查/卸载**本机提供的** Hendrix 插件。付费插件不会被打包或随补丁分发；路径可在「设置 → 引擎工具」配置。
+9. **帮助手册**（左侧菜单）：面向新手的完整指南——汉化流程总览、快速上手、工作台快捷键、术语表/翻译记忆、资源提取、各引擎回填产物的部署与运行汉化版游戏的方法、常见问题
 
 ## 架构
 
@@ -69,13 +72,15 @@ translator/
 │   ├── engines/              # 引擎适配层（扩展点）
 │   │   ├── base.py           #   EngineAdapter: detect / extract / inject
 │   │   ├── jsonpath.py       #   json_path 构造/解析（各适配器共用）
-│   │   ├── rpgmaker/         #   MV/MZ：提取 + 回填 + Hendrix CSV/合并支持
+│   │   ├── rpgmaker/         #   MV/MZ：提取 + 回填 + Hendrix CSV + 说话人名字扫描
 │   │   ├── pgmmv/            #   Pixel Game Maker MV：Twofish 解密 + locale 文本 + letterLayout 扩充
 │   │   └── unity/            #   Unity(Mono)：AssetStudioMod 提取 + 四种回填策略
 │   │   └── tyrano/           #   TyranoScript：纯 Python asar 读写 + .ks 行级提取/回填
+│   ├── inventory.py          # 游戏库扫描：引擎 + 汉化状态识别
+│   ├── importer.py           # 导入 MTool JSON / game_messages.csv / TSV
 │   ├── media/                  # 资源提取核心（CG/音频/视频，三引擎分发，CLI 与工作台 API 共用）
 │   ├── translate/            # 翻译提供商适配层（OpenAI 兼容 + 免费网页接口降级）
-│   └── api/                  # REST 路由：projects/entries/glossary/translate/media/runtime/settings
+│   └── api/                  # REST 路由：projects/entries/glossary/translate/media/runtime/names/imports/inventory/settings
 ├── scripts/
 │   └── media_extract.py        # 资源一键提取 CLI（自动识别引擎）
 ├── frontend/                 # Vue3 + Element Plus + Vite
@@ -147,6 +152,12 @@ uv run python scripts/media_extract.py <游戏目录> -o <输出> --kinds cg,aud
 | GET | `/api/projects/{id}/runtime/status` | RPG Maker 运行时/Hendrix 状态 |
 | POST | `/api/projects/{id}/runtime/sync-csv` | 合并译文并写入 `game_messages.csv` |
 | POST | `/api/projects/{id}/runtime/install|check|uninstall` | 调用本地 RPG Maker 工具安装器 |
+| GET | `/api/inventory?root=` | 扫描游戏目录并识别汉化状态 |
+| GET | `/api/projects/{id}/import/candidates` | 列出游戏目录内已有翻译文件 |
+| POST | `/api/projects/{id}/import/preview` / `preview-upload` | 预览 MTool JSON / CSV / TSV 导入 |
+| POST | `/api/projects/{id}/import/apply` / `apply-upload` | 导入项目条目和/或合并游戏 CSV |
+| GET | `/api/projects/{id}/names` | 扫描说话人名字及缺失译文 |
+| POST | `/api/projects/{id}/names/apply` | 合并说话人名字译文到 CSV |
 
 ## 扩展新引擎
 

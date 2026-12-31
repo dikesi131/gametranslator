@@ -34,12 +34,13 @@
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="480" fixed="right">
+      <el-table-column label="操作" width="540" fixed="right">
         <template #default="{ row }">
           <el-button size="small" type="primary" @click="$router.push(`/project/${row.id}`)">工作台</el-button>
           <el-button size="small" :loading="extracting === row.id" @click="extract(row)">提取</el-button>
           <el-button size="small" type="success" @click="openInject(row)">回填</el-button>
           <el-button size="small" @click="openMedia(row)">资源</el-button>
+          <el-button size="small" @click="openImport(row)">导入</el-button>
           <el-button v-if="row.engine.startsWith('rpgmaker')" size="small"
                      @click="openRuntime(row)">运行时</el-button>
           <el-dropdown style="margin: 0 12px 0 12px" @command="(c) => doExport(row, c)">
@@ -287,6 +288,7 @@
           执行安装 / 修复
         </el-button>
         <el-button size="small" :loading="runtimeBusy" @click="runtimeCheck">检查</el-button>
+        <el-button size="small" @click="openNames">说话人名字</el-button>
         <el-button size="small" type="danger" plain :loading="runtimeBusy" @click="runtimeUninstall">
           卸载
         </el-button>
@@ -297,6 +299,18 @@
         <el-button @click="showRuntime = false">关闭</el-button>
       </template>
     </el-dialog>
+
+    <ImportDialog
+      v-model="showImport"
+      :project-id="importProject?.id || 0"
+      :engine="importProject?.engine || ''"
+      @done="load"
+    />
+    <NamesDialog
+      v-model="showNames"
+      :project-id="namesProjectId"
+      @done="loadRuntimeStatus"
+    />
   </div>
 </template>
 
@@ -305,6 +319,8 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox, ElNotification } from 'element-plus'
 import { api } from '../api'
+import ImportDialog from '../components/ImportDialog.vue'
+import NamesDialog from '../components/NamesDialog.vue'
 
 const router = useRouter()
 const projects = ref([])
@@ -346,6 +362,20 @@ const runtimeForm = ref({
   force: false,
   reset_config: false,
 })
+const showImport = ref(false)
+const importProject = ref(null)
+const showNames = ref(false)
+const namesProjectId = ref(0)
+
+function openImport(row) {
+  importProject.value = row
+  showImport.value = true
+}
+
+function openNames() {
+  namesProjectId.value = runtimeProject.value?.id || 0
+  showNames.value = true
+}
 
 function parentDir(p) {
   const clean = (p || '').replace(/[\\/]+$/, '')
