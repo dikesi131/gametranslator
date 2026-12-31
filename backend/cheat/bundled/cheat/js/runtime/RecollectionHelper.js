@@ -307,11 +307,14 @@ export function summarizeEvent(game, mapId, eventData, liveEvent, keywords) {
     const trigger = Number(page.trigger || 0);
     const searchText = [name, ...summary.searchParts].join(" ");
     const matches = matchedKeywords(searchText, kwList);
+    const unmetConditionCount = conditions.filter((c) => !c.met).length;
     return {
       index,
       trigger,
       triggerLabel: TRIGGER_LABELS[trigger] || `触发 ${trigger}`,
       conditions,
+      unlocked: unmetConditionCount === 0,
+      unmetConditionCount,
       summary,
       matches,
     };
@@ -320,6 +323,12 @@ export function summarizeEvent(game, mapId, eventData, liveEvent, keywords) {
     liveEvent && Number.isInteger(liveEvent._pageIndex) ? liveEvent._pageIndex : -1;
   const allMatches = [];
   pages.forEach((page) => page.matches.forEach((kw) => pushUnique(allMatches, kw)));
+  const matchedPages = pages.filter((page) => page.matches.length > 0);
+  const unlockPages = matchedPages.length ? matchedPages : pages;
+  const unmetConditionCount = unlockPages.reduce(
+    (total, page) => total + page.unmetConditionCount,
+    0,
+  );
   return {
     id: Number(eventData && eventData.id) || 0,
     name: name || `事件 #${eventData && eventData.id}`,
@@ -329,6 +338,8 @@ export function summarizeEvent(game, mapId, eventData, liveEvent, keywords) {
     activePageIndex,
     matches: allMatches,
     likely: allMatches.length > 0,
+    unlocked: unlockPages.length > 0 && unmetConditionCount === 0,
+    unmetConditionCount,
     commandTypes: Array.from(new Set(pages.flatMap((p) => p.summary.types))),
     hasRiskyCommands: pages.some((p) => p.summary.risky),
     commonEvents: Array.from(new Set(pages.flatMap((p) => p.summary.commonEvents))),

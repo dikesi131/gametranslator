@@ -71,6 +71,24 @@ def test_assets():
     for token in ("RAW_DATABASES", "applyRaw", "resetRaw", "rawEntries", "commonEvent"):
         assert token in database, f"DatabaseOverrides 缺少 {token}"
 
+    helper = (CHEAT / "js" / "runtime" / "RecollectionHelper.js").read_text(encoding="utf-8")
+    for token in ("unmetConditionCount", "unlocked"):
+        assert token in helper, f"RecollectionHelper 缺少 {token}"
+
+    activation = (CHEAT / "js" / "runtime" / "EventActivation.js").read_text(encoding="utf-8")
+    assert "export function satisfyMapRecollectionConditions" in activation
+
+    recollect = (CHEAT / "panels" / "RecollectionPanel.js").read_text(encoding="utf-8")
+    for token in (
+        "一键满足当前地图疑似回想条件",
+        "satisfyMapRecollectionConditions",
+        "已解锁回想",
+        "未解锁回想",
+        "unmetConditionCount",
+    ):
+        assert token in recollect, f"RecollectionPanel 缺少 {token}"
+    assert "只看疑似回想" not in recollect, "旧的「只看疑似回想」复选框应已并入筛选"
+
     print("[1] 增强版资产/导航/面板注册检查 OK")
 
 

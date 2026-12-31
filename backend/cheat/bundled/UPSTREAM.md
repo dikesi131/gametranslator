@@ -17,10 +17,10 @@
 
 新增文件：
 
-- `cheat/js/runtime/RecollectionHelper.js`：事件扫描、页面条件/命令摘要、关键词识别
-- `cheat/js/runtime/EventActivation.js`：单个事件播放、满足出现条件、快照恢复、传送、公共事件执行
+- `cheat/js/runtime/RecollectionHelper.js`：事件扫描、页面条件/命令摘要、关键词识别、已解锁/未满足条件统计
+- `cheat/js/runtime/EventActivation.js`：单个事件播放、单个/当前地图批量满足出现条件（共享去重快照）、快照恢复、传送、公共事件执行
 - `cheat/js/runtime/SaveBackupManager.js`：手动/自动存档快照、恢复、安全备份与自动清理
-- `cheat/panels/RecollectionPanel.js`：回想 / 事件助手（单事件播放，无批量播放）
+- `cheat/panels/RecollectionPanel.js`：回想 / 事件助手（单事件播放、当前地图一键满足疑似回想条件、已解锁/未解锁筛选；无批量播放）
 - `cheat/panels/SaveBackupPanel.js`：存档备份 / 自动备份面板
 - `cheat/panels/ValueLocksPanel.js`：角色/敌人数值锁定管理面板
 - `cheat/panels/ExtraDatabasePanel.js`：角色/道具/武器/防具/状态/公共事件结构化编辑
@@ -36,7 +36,8 @@
   （新增导航图标复用 MDI 现有子集中的 `mdi-book-open-variant`、`mdi-content-save`、`mdi-lock`、
   `mdi-database`、`mdi-code-tags`，避免依赖子集中不存在的字形）
 - `cheat/panels/RecollectionPanel.js`：操作按钮使用 `v-icon`（`mdi-play`、`mdi-check`、
-  `mdi-map-marker`、`mdi-magnify-scan`、`mdi-undo`），与上游按钮风格一致
+  `mdi-map-marker`、`mdi-magnify-scan`、`mdi-undo`），与上游按钮风格一致；回想筛选合并原
+  「只看疑似回想」为单个下拉（全部事件/全部疑似回想/已解锁/未解锁），并增加当前地图一键满足条件与状态徽章
 - `cheat/js/i18n/locales/zh-CN.js`：新增导航中文文案
 - `cheat/css/main.css`：新增面板样式
 

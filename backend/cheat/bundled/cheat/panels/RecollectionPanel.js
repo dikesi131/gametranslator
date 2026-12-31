@@ -12,12 +12,15 @@ import {
   playEvent,
   restoreEventSnapshot,
   satisfyEventConditions,
+  satisfyMapRecollectionConditions,
   teleportBesideEvent,
   teleportToMap,
 } from "../js/runtime/EventActivation.js";
 
 const KEYWORDS_STORAGE = "translator.recollection.keywords";
 const LIKELY_STORAGE = "translator.recollection.onlyLikely";
+const FILTER_STORAGE = "translator.recollection.filter";
+const FILTER_VALUES = ["all", "likely", "unlocked", "locked"];
 
 export default {
   name: "RecollectionPanel",
@@ -28,6 +31,9 @@ export default {
   <div class="cheat-panel__head">
     <div class="cheat-panel__title">回想 / 事件助手</div>
     <div class="cheat-inline">
+      <v-btn small color="primary" :disabled="busy || scanning || !events.length" @click="doSatisfyMapLikely">
+        <v-icon left small>mdi-check</v-icon>一键满足当前地图疑似回想条件
+      </v-btn>
       <v-btn small text @click="loadCurrentMap">刷新当前地图</v-btn>
       <v-btn small text :loading="scanning" @click="scanAllMaps">
         {{ scanning ? "停止扫描" : "扫描全部地图事件" }}
@@ -35,14 +41,15 @@ export default {
     </div>
   </div>
   <p class="caption cheat-muted">
-    识别当前地图的全部事件（包含未满足条件的隐藏事件），由你逐个选择播放；不会批量播放或自动排队。
+    识别当前地图的全部事件（包含未满足条件的隐藏事件），可按疑似回想及已解锁/未解锁状态筛选；
+    由你逐个选择播放，或一键满足当前地图全部疑似回想事件的出现条件；不会批量播放或自动排队。
     关键词只用于标记疑似回想事件，不匹配也会完整列出全部事件。
   </p>
 
   <div class="reco-toolbar">
     <v-text-field v-model="search" label="搜索事件名 / ID" dense outlined hide-details clearable class="reco-search" @keydown.stop/>
     <v-text-field v-model="keywordsText" label="回想识别关键词（逗号分隔）" dense outlined hide-details class="reco-keywords" @change="saveKeywords" @keydown.stop/>
-    <v-checkbox v-model="onlyLikely" label="只看疑似回想" dense hide-details class="reco-likely" @change="saveLikely"/>
+    <v-select v-model="filterMode" :items="filterOptions" item-text="label" item-value="value" label="回想筛选" dense outlined hide-details class="reco-filter" @change="saveFilter" @keydown.stop/>
     <v-checkbox v-model="allowItems" label="满足条件时给予所需道具" dense hide-details class="reco-likely"/>
     <v-checkbox v-model="allowActors" label="满足条件时加入所需角色" dense hide-details class="reco-likely"/>
   </div>
@@ -51,8 +58,14 @@ export default {
 
   <div class="reco-layout">
     <aside class="reco-list">
-      <div class="cheat-section__title">{{ mapLabel }}（{{ filteredEvents.length }} / {{ events.length }}）</div>
+      <div class="cheat-section__title">
+        {{ mapLabel }}（{{ filteredEvents.length }} / {{ events.length }}）
+        <span v-if="likelyCounts.total" class="caption cheat-muted">
+          · 已解锁 {{ likelyCounts.unlocked }} / 未解锁 {{ likelyCounts.locked }}
+        </span>
+      </div>
       <div v-if="!events.length" class="caption cheat-muted">未读取到地图事件，请先进入游戏并读取存档。</div>
+      <div v-else-if="!filteredEvents.length" class="caption cheat-muted">没有符合当前筛选条件的事件。</div>
       <button
         v-for="ev in filteredEvents"
         :key="ev.id"
@@ -63,6 +76,12 @@ export default {
         <span class="reco-event-name">#{{ ev.id }} {{ ev.name }}</span>
         <span class="reco-event-meta">
           ({{ ev.x }}, {{ ev.y }}) · 当前页 {{ ev.activePageIndex >= 0 ? ev.activePageIndex + 1 : "未激活" }}
+        </span>
+        <span
+          v-if="ev.likely"
+          class="reco-badge"
+          :class="ev.unlocked ? 'reco-badge--ok' : 'reco-badge--warn'">
+          {{ ev.unlocked ? "已解锁" : "未解锁 · " + ev.unmetConditionCount + " 项未满足" }}
         </span>
         <span v-if="ev.matches.length" class="reco-badge">疑似回想: {{ ev.matches.join(" / ") }}</span>
         <span v-if="ev.hasRiskyCommands" class="reco-badge reco-badge--warn">含脚本/插件</span>
@@ -195,7 +214,7 @@ export default {
     return {
       search: "",
       keywordsText: formatKeywords(DEFAULT_RECOLLECTION_KEYWORDS),
-      onlyLikely: false,
+      filterMode: "all",
       allowItems: false,
       allowActors: false,
       mapId: 0,
@@ -223,10 +242,25 @@ export default {
         ? `地图 #${this.mapId}${this.mapName ? " · " + this.mapName : ""}`
         : "未进入地图";
     },
+    likelyCounts() {
+      const likely = this.events.filter((ev) => ev.likely);
+      const unlocked = likely.filter((ev) => ev.unlocked).length;
+      return { total: likely.length, unlocked, locked: likely.length - unlocked };
+    },
+    filterOptions() {
+      return [
+        { value: "all", label: `全部事件 (${this.events.length})` },
+        { value: "likely", label: `全部疑似回想 (${this.likelyCounts.total})` },
+        { value: "unlocked", label: `已解锁回想 (${this.likelyCounts.unlocked})` },
+        { value: "locked", label: `未解锁回想 (${this.likelyCounts.locked})` },
+      ];
+    },
     filteredEvents() {
       const q = String(this.search || "").trim().toLowerCase();
       return this.events.filter((ev) => {
-        if (this.onlyLikely && !ev.likely) return false;
+        if (this.filterMode === "likely" && !ev.likely) return false;
+        if (this.filterMode === "unlocked" && !(ev.likely && ev.unlocked)) return false;
+        if (this.filterMode === "locked" && !(ev.likely && !ev.unlocked)) return false;
         if (!q) return true;
         return (
           String(ev.id).includes(q) ||
@@ -242,7 +276,7 @@ export default {
       if (!this.selected || !this.selected.pages) return [];
       return this.selected.pages.map((p) => ({
         value: p.index,
-        label: `第 ${p.index + 1} 页 · ${p.triggerLabel}${p.index === this.selected.activePageIndex ? " · 当前激活" : ""}`,
+        label: `第 ${p.index + 1} 页 · ${p.triggerLabel}${p.index === this.selected.activePageIndex ? " · 当前激活" : ""}${p.unlocked ? " · 已解锁" : ` · ${p.unmetConditionCount} 项未满足`}`,
       }));
     },
     selectedPage() {
@@ -264,8 +298,12 @@ export default {
     try {
       const savedKeywords = KEY_VALUE_STORAGE.getItem(KEYWORDS_STORAGE);
       if (savedKeywords) this.keywordsText = savedKeywords;
-      const savedLikely = KEY_VALUE_STORAGE.getItem(LIKELY_STORAGE);
-      this.onlyLikely = savedLikely === "true";
+      const savedFilter = KEY_VALUE_STORAGE.getItem(FILTER_STORAGE);
+      if (savedFilter && FILTER_VALUES.includes(savedFilter)) {
+        this.filterMode = savedFilter;
+      } else if (KEY_VALUE_STORAGE.getItem(LIKELY_STORAGE) === "true") {
+        this.filterMode = "likely";
+      }
     } catch (error) {
       // settings are best effort
     }
@@ -294,9 +332,9 @@ export default {
       }
       this.loadCurrentMap();
     },
-    saveLikely() {
+    saveFilter() {
       try {
-        KEY_VALUE_STORAGE.setItem(LIKELY_STORAGE, this.onlyLikely ? "true" : "false");
+        KEY_VALUE_STORAGE.setItem(FILTER_STORAGE, this.filterMode);
       } catch (error) {
         // best effort
       }
@@ -376,7 +414,6 @@ export default {
     selectEvent(ev) {
       this.selectedId = ev.id;
       this.selectedPageIndex = ev.activePageIndex >= 0 ? ev.activePageIndex : 0;
-      this.lastSnapshot = null;
       this.setLog("", false);
     },
     eventDataById(id) {
@@ -441,6 +478,59 @@ export default {
         if (playAfter) this.playIndex(ev.id, page.index);
       } catch (error) {
         this.setLog(error && error.message ? error.message : String(error), true);
+      }
+    },
+    doSatisfyMapLikely() {
+      const game = getGameWindow();
+      const likelyEvents = this.events.filter((ev) => ev.likely);
+      if (!likelyEvents.length) {
+        this.setLog("当前地图没有疑似回想事件，可调整回想识别关键词。", false);
+        return;
+      }
+      const targets = [];
+      for (const ev of likelyEvents) {
+        const matchedPages = ev.pages.filter((page) => page.matches.length > 0);
+        const pages = matchedPages.length ? matchedPages : ev.pages;
+        for (const page of pages) {
+          targets.push({ eventId: ev.id, pageIndex: page.index });
+        }
+      }
+      const lockedEvents = likelyEvents.filter((ev) => !ev.unlocked).length;
+      const message =
+        `当前地图共 ${likelyEvents.length} 个疑似回想事件（未解锁 ${lockedEvents} 个，` +
+        `候选事件页 ${targets.length} 个）。\n` +
+        "将满足开关/变量/局部开关条件；道具/角色条件按当前勾选项处理。\n" +
+        "修改会记录快照，执行后可用「恢复条件修改」还原，不会播放事件。\n继续？";
+      if (!window.confirm(message)) return;
+      this.busy = true;
+      try {
+        const r = satisfyMapRecollectionConditions(game, this.mapId, targets, {
+          allowItems: this.allowItems,
+          allowActors: this.allowActors,
+        });
+        if (r.snapshot) this.lastSnapshot = r.snapshot;
+        let text;
+        if (r.applied.length) {
+          text =
+            `已处理 ${r.targetEventCount} 个疑似回想事件 / ${r.pageCount} 个事件页，` +
+            `修改 ${r.applied.length} 项（涉及 ${r.modifiedEventIds.length} 个事件）`;
+        } else if (r.skipped.length) {
+          text = `没有自动修改条件，有 ${r.skipped.length} 项未处理`;
+        } else {
+          text = "疑似回想事件的条件均已满足，无需修改。";
+        }
+        if (r.skipped.length && r.applied.length) {
+          text += `；未处理 ${r.skipped.length} 项`;
+        }
+        if (r.skipped.length) {
+          text += `。未处理：${r.skipped.slice(0, 4).join("；")}${r.skipped.length > 4 ? "…" : ""}`;
+        }
+        this.setLog(text, false);
+        this.loadCurrentMap();
+      } catch (error) {
+        this.setLog(error && error.message ? error.message : String(error), true);
+      } finally {
+        this.busy = false;
       }
     },
     doTeleport() {

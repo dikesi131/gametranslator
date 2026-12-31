@@ -251,6 +251,183 @@ export function satisfyEventConditions(
   return { applied, skipped, snapshot: hasChanges ? snapshot : null };
 }
 
+/**
+ * Apply conditions for multiple event pages on the current map with one
+ * deduplicated snapshot. Events are never executed here.
+ */
+export function satisfyMapRecollectionConditions(game, mapId, targets, options = {}) {
+  const map = game && game.$gameMap;
+  if (!map) throw new Error("请先进入游戏地图");
+  const currentMapId = getCurrentMapId(game);
+  if (Number(mapId) !== currentMapId) {
+    throw new Error("只能为当前地图的事件补齐条件，请先传送到该地图");
+  }
+  const list = Array.isArray(targets) ? targets : [];
+  const snapshot = {
+    mapId: currentMapId,
+    eventId: 0,
+    pageIndex: -1,
+    batch: true,
+    switches: [],
+    variables: [],
+    selfSwitches: [],
+    items: [],
+    actors: [],
+  };
+  const seenSwitches = new Set();
+  const seenVariables = new Set();
+  const seenSelfSwitches = new Set();
+  const seenItems = new Set();
+  const seenActors = new Set();
+  const applied = [];
+  const skipped = [];
+  const targetEventIds = new Set();
+  const modifiedEventIds = new Set();
+  const touchedEvents = new Set();
+  let pageCount = 0;
+  let modifiedPageCount = 0;
+
+  for (const target of list) {
+    const eventId = Number(target && target.eventId);
+    const pageIndex = Number(target && target.pageIndex);
+    if (!eventId || !Number.isInteger(pageIndex) || pageIndex < 0) {
+      skipped.push(`无效目标：事件 #${eventId} 第 ${Number.isNaN(pageIndex) ? "?" : pageIndex + 1} 页`);
+      continue;
+    }
+    pageCount++;
+    const liveEvent =
+      (map.event && map.event(eventId)) ||
+      (map._events && map._events[eventId]);
+    const eventData =
+      (liveEvent && typeof liveEvent.event === "function" && liveEvent.event()) ||
+      getMapEventData(game, eventId);
+    if (!eventData) {
+      skipped.push(`事件 #${eventId} 数据不存在`);
+      continue;
+    }
+    targetEventIds.add(eventId);
+    const page = (eventData.pages || [])[pageIndex];
+    if (!page) {
+      skipped.push(`事件 #${eventId} 第 ${pageIndex + 1} 页不存在`);
+      continue;
+    }
+    const pageLabel = `事件 #${eventId} 第 ${pageIndex + 1} 页：`;
+    const rows = describeConditions(game, currentMapId, eventId, page);
+    let changedThisPage = false;
+    for (const row of rows) {
+      if (row.met) continue;
+      if (row.kind === "switch") {
+        if (!seenSwitches.has(row.id)) {
+          seenSwitches.add(row.id);
+          snapshot.switches.push({
+            id: row.id,
+            old: !!game.$gameSwitches.value(row.id),
+          });
+        }
+        game.$gameSwitches.setValue(row.id, true);
+        applied.push(`${pageLabel}${row.name} → 开`);
+        changedThisPage = true;
+      } else if (row.kind === "variable") {
+        if (!seenVariables.has(row.id)) {
+          seenVariables.add(row.id);
+          snapshot.variables.push({
+            id: row.id,
+            old: game.$gameVariables.value(row.id),
+          });
+        }
+        game.$gameVariables.setValue(row.id, row.required);
+        applied.push(`${pageLabel}${row.name} → ${row.required}`);
+        changedThisPage = true;
+      } else if (row.kind === "selfSwitch") {
+        const key = row.key;
+        const keyText = key.join(":");
+        if (!seenSelfSwitches.has(keyText)) {
+          seenSelfSwitches.add(keyText);
+          snapshot.selfSwitches.push({
+            key: key.slice(),
+            old: !!game.$gameSelfSwitches.value(key),
+          });
+        }
+        game.$gameSelfSwitches.setValue(key, true);
+        applied.push(`${pageLabel}${row.name} → 开`);
+        changedThisPage = true;
+      } else if (row.kind === "item") {
+        if (!options.allowItems) {
+          skipped.push(`${pageLabel}${row.name}（需要道具，未自动给予）`);
+          continue;
+        }
+        if (seenItems.has(row.id)) continue;
+        const item = game.$dataItems && game.$dataItems[row.id];
+        if (!item) {
+          skipped.push(`${pageLabel}${row.name}（道具数据不存在）`);
+          continue;
+        }
+        const alreadyHas =
+          game.$gameParty &&
+          typeof game.$gameParty.hasItem === "function" &&
+          game.$gameParty.hasItem(item);
+        if (alreadyHas) continue;
+        seenItems.add(row.id);
+        game.$gameParty.gainItem(item, 1);
+        snapshot.items.push({ id: row.id, delta: 1 });
+        applied.push(`${pageLabel}获得道具：${row.name}`);
+        changedThisPage = true;
+      } else if (row.kind === "actor") {
+        if (!options.allowActors) {
+          skipped.push(`${pageLabel}${row.name}（需要角色在队，未自动加入）`);
+          continue;
+        }
+        if (seenActors.has(row.id)) continue;
+        const actorData = game.$dataActors && game.$dataActors[row.id];
+        if (!actorData) {
+          skipped.push(`${pageLabel}${row.name}（角色数据不存在）`);
+          continue;
+        }
+        const members =
+          game.$gameParty && typeof game.$gameParty.members === "function"
+            ? game.$gameParty.members()
+            : [];
+        const alreadyInParty = members.some(
+          (actor) => actor && typeof actor.actorId === "function" && actor.actorId() === row.id,
+        );
+        if (alreadyInParty) continue;
+        seenActors.add(row.id);
+        game.$gameParty.addActor(row.id);
+        snapshot.actors.push({ id: row.id });
+        applied.push(`${pageLabel}加入角色：${row.name}`);
+        changedThisPage = true;
+      }
+    }
+    if (changedThisPage) {
+      modifiedPageCount++;
+      modifiedEventIds.add(eventId);
+      if (liveEvent) touchedEvents.add(liveEvent);
+    }
+  }
+
+  for (const liveEvent of touchedEvents) {
+    if (liveEvent && typeof liveEvent.refresh === "function") liveEvent.refresh();
+  }
+  if (touchedEvents.size && map.requestRefresh) map.requestRefresh();
+
+  const hasChanges =
+    snapshot.switches.length +
+      snapshot.variables.length +
+      snapshot.selfSwitches.length +
+      snapshot.items.length +
+      snapshot.actors.length >
+    0;
+  return {
+    applied,
+    skipped,
+    snapshot: hasChanges ? snapshot : null,
+    targetEventCount: targetEventIds.size,
+    pageCount,
+    modifiedPageCount,
+    modifiedEventIds: Array.from(modifiedEventIds),
+  };
+}
+
 export function restoreEventSnapshot(game, snapshot) {
   if (!snapshot) throw new Error("没有可恢复的条件快照");
   if (!game.$gameMap) throw new Error("请先进入游戏地图");

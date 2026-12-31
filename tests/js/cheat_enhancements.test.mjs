@@ -20,6 +20,7 @@ import {
   playEvent,
   restoreEventSnapshot,
   satisfyEventConditions,
+  satisfyMapRecollectionConditions,
   teleportBesideEvent,
   teleportToMap,
 } from "../../backend/cheat/bundled/cheat/js/runtime/EventActivation.js";
@@ -112,6 +113,29 @@ function testRecollectionHelpers() {
   assert.deepEqual(sum.commonEvents, [7]);
   assert.equal(sum.hasRiskyCommands, true);
   assert.deepEqual(sum.pages[0].conditions.length, 5);
+  assert.equal(sum.pages[0].unlocked, false);
+  assert.equal(sum.pages[0].unmetConditionCount, 4);
+  assert.equal(sum.unlocked, false);
+  assert.equal(sum.unmetConditionCount, 4);
+
+  const unlockedEvent = {
+    id: 13,
+    name: "回想已解锁",
+    x: 1,
+    y: 1,
+    pages: [
+      {
+        trigger: 0,
+        conditions: { switch1Valid: true, switch1Id: 1 },
+        list: [{ code: 101, parameters: ["", 0, 0, 2, "回想内容"] }, { code: 0 }],
+      },
+    ],
+  };
+  const sumUnlocked = summarizeEvent(game, 2, unlockedEvent, null, keywords);
+  assert.equal(sumUnlocked.likely, true);
+  assert.equal(sumUnlocked.unlocked, true);
+  assert.equal(sumUnlocked.unmetConditionCount, 0);
+  assert.equal(sumUnlocked.pages[0].unlocked, true);
 
   const index = buildEventIndex(
     game,
@@ -386,6 +410,203 @@ function testEventActivation() {
   const tp2 = teleportToMap(game, 3, { width: 21, height: 15 });
   assert.deepEqual(tp2, { mapId: 3, x: 10, y: 7 });
   console.log("[2] Event activation/play/satisfy/snapshot/teleport OK");
+}
+
+function testMapRecollectionBatch() {
+  const switches = { 1: false, 2: false };
+  const variables = { 1: 0 };
+  const selfSwitches = {};
+  const partyItems = {};
+  const partyMembers = [1];
+  const refreshCounts = { 10: 0, 11: 0 };
+  const dataMap = {
+    width: 10,
+    height: 10,
+    events: [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      {
+        id: 10,
+        name: "回想A",
+        x: 1,
+        y: 2,
+        pages: [
+          {
+            trigger: 0,
+            conditions: {
+              switch1Valid: true,
+              switch1Id: 1,
+              variableValid: true,
+              variableId: 1,
+              variableValue: 5,
+              selfSwitchValid: true,
+              selfSwitchCh: "A",
+              itemValid: true,
+              itemId: 3,
+              actorValid: true,
+              actorId: 2,
+            },
+            list: [{ code: 0 }],
+          },
+        ],
+      },
+      {
+        id: 11,
+        name: "回想B",
+        x: 2,
+        y: 2,
+        pages: [
+          {
+            trigger: 0,
+            conditions: {
+              switch1Valid: true,
+              switch1Id: 1,
+              switch2Valid: true,
+              switch2Id: 2,
+              variableValid: true,
+              variableId: 1,
+              variableValue: 8,
+              selfSwitchValid: true,
+              selfSwitchCh: "A",
+              itemValid: true,
+              itemId: 3,
+              actorValid: true,
+              actorId: 2,
+            },
+            list: [{ code: 0 }],
+          },
+        ],
+      },
+    ],
+  };
+  const liveEvents = {
+    10: { _pageIndex: -1, event: () => dataMap.events[10], refresh() { refreshCounts[10]++; } },
+    11: { _pageIndex: -1, event: () => dataMap.events[11], refresh() { refreshCounts[11]++; } },
+  };
+  const game = {
+    $dataSystem: { switches: ["", "开关1", "开关2"], variables: ["", "变量1"] },
+    $dataItems: { 3: { id: 3, name: "钥匙" } },
+    $dataActors: { 1: { id: 1, name: "主角" }, 2: { id: 2, name: "同伴" } },
+    $dataMap: dataMap,
+    $gameMap: {
+      mapId: () => 4,
+      event: (id) => liveEvents[id] || null,
+      events: () => Object.values(liveEvents),
+      requestRefresh() {
+        this.requested = (this.requested || 0) + 1;
+      },
+    },
+    $gameSwitches: {
+      value: (id) => !!switches[id],
+      setValue(id, value) {
+        switches[id] = value;
+      },
+    },
+    $gameVariables: {
+      value: (id) => variables[id],
+      setValue(id, value) {
+        variables[id] = value;
+      },
+    },
+    $gameSelfSwitches: {
+      value: (key) => !!selfSwitches[key.join(":")],
+      setValue(key, value) {
+        selfSwitches[key.join(":")] = value;
+      },
+    },
+    $gameParty: {
+      members: () => partyMembers.map((id) => ({ actorId: () => id })),
+      addActor(id) {
+        if (!partyMembers.includes(id)) partyMembers.push(id);
+      },
+      removeActor(id) {
+        const idx = partyMembers.indexOf(id);
+        if (idx >= 0 && partyMembers.length > 1) partyMembers.splice(idx, 1);
+      },
+      hasItem(item) {
+        return (partyItems[item.id] || 0) > 0;
+      },
+      numItems(item) {
+        return partyItems[item.id] || 0;
+      },
+      gainItem(item, amount) {
+        partyItems[item.id] = Math.max(0, (partyItems[item.id] || 0) + amount);
+      },
+      loseItem(item, amount) {
+        partyItems[item.id] = Math.max(0, (partyItems[item.id] || 0) - amount);
+      },
+    },
+  };
+  const targets = [
+    { eventId: 10, pageIndex: 0 },
+    { eventId: 11, pageIndex: 0 },
+  ];
+  assert.throws(
+    () => satisfyMapRecollectionConditions(game, 99, targets, {}),
+    /只能为当前地图/,
+  );
+
+  // default: skip item/actor, deduplicate shared switch/variable/self switch snapshots
+  const r1 = satisfyMapRecollectionConditions(game, 4, [...targets, { eventId: 99, pageIndex: 0 }], {});
+  assert.equal(switches[1], true);
+  assert.equal(switches[2], true);
+  assert.equal(variables[1], 8);
+  assert.equal(selfSwitches["4:10:A"], true);
+  assert.equal(selfSwitches["4:11:A"], true);
+  assert.equal(partyItems[3] || 0, 0);
+  assert.equal(partyMembers.includes(2), false);
+  assert.equal(r1.applied.length, 6);
+  assert.equal(r1.skipped.length, 5);
+  assert.equal(r1.targetEventCount, 2);
+  assert.equal(r1.modifiedEventIds.length, 2);
+  assert.equal(r1.snapshot.switches.length, 2);
+  assert.equal(r1.snapshot.variables.length, 1);
+  assert.equal(r1.snapshot.variables[0].old, 0);
+  assert.equal(r1.snapshot.selfSwitches.length, 2);
+  assert.equal(r1.snapshot.batch, true);
+  assert.equal(refreshCounts[10], 1);
+  assert.equal(refreshCounts[11], 1);
+  assert.equal(game.$gameMap.requested, 1);
+  restoreEventSnapshot(game, r1.snapshot);
+  assert.equal(switches[1], false);
+  assert.equal(switches[2], false);
+  assert.equal(variables[1], 0);
+  assert.equal(selfSwitches["4:10:A"], false);
+  assert.equal(selfSwitches["4:11:A"], false);
+
+  // allow items/actors: shared item/actor granted once, then restored once
+  const r2 = satisfyMapRecollectionConditions(game, 4, targets, {
+    allowItems: true,
+    allowActors: true,
+  });
+  assert.equal(partyItems[3], 1);
+  assert.equal(partyMembers.filter((id) => id === 2).length, 1);
+  assert.equal(r2.snapshot.items.length, 1);
+  assert.equal(r2.snapshot.actors.length, 1);
+  assert.equal(r2.skipped.length, 0);
+  // second run has nothing left to change
+  const r3 = satisfyMapRecollectionConditions(game, 4, targets, {
+    allowItems: true,
+    allowActors: true,
+  });
+  assert.equal(r3.applied.length, 0);
+  assert.equal(r3.skipped.length, 0);
+  assert.equal(r3.snapshot, null);
+  restoreEventSnapshot(game, r2.snapshot);
+  assert.equal(partyItems[3], 0);
+  assert.equal(partyMembers.includes(2), false);
+  assert.equal(switches[1], false);
+  assert.equal(switches[2], false);
+  assert.equal(variables[1], 0);
+  console.log("[2b] Current-map recollection batch satisfy/dedupe snapshot OK");
 }
 
 function testSaveBackupManager() {
@@ -898,6 +1119,7 @@ function testPanelRegistration() {
 
 testRecollectionHelpers();
 testEventActivation();
+testMapRecollectionBatch();
 testSaveBackupManager();
 testValueLocks();
 testDatabaseOverrides();
