@@ -8,12 +8,18 @@
     uv run python run.py --reload        # 开发模式（后端代码热重载）
 """
 
+import io
 import os
 import secrets
 import sys
 import threading
 import webbrowser
 from urllib.parse import quote
+
+# 打包出的 exe 在英文 Windows 上 stdout 是 cp1252，中文提示会 UnicodeEncodeError 导致启动即崩
+for _stream in (sys.stdout, sys.stderr):
+    if isinstance(_stream, io.TextIOWrapper):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
 
 
 def main():

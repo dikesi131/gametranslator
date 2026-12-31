@@ -12,11 +12,17 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import shutil
 import subprocess
 import sys
 import zipfile
 from pathlib import Path
+
+# 英文 Windows 的控制台默认是 cp1252，下面的中文 print 会 UnicodeEncodeError 让构建崩掉
+for _stream in (sys.stdout, sys.stderr):
+    if isinstance(_stream, io.TextIOWrapper):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build" / "release"

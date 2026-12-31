@@ -23,6 +23,7 @@ jobs:
       - run: uv run ty check backend
       - run: uv run python tests/test_cheat_numeric.py
       - run: uv run python tests/test_settings_persistence.py
+      - run: uv run python tests/test_release_prints.py
       - run: cd frontend && npm ci && npm run build
 
   build-windows:

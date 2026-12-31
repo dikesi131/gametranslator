@@ -1,5 +1,7 @@
 """FastAPI 应用入口：注册路由 + 托管前端构建产物。"""
 
+import io
+import sys
 from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 
@@ -28,6 +30,11 @@ from .api import (
 )
 from .api import settings as settings_api
 from .i18n import t
+
+# reload 模式下 uvicorn 直接 import 本模块（绕过 run.py），lifespan 里的中文 print 同样需要 utf-8
+for _stream in (sys.stdout, sys.stderr):
+    if isinstance(_stream, io.TextIOWrapper):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
 
 
 @asynccontextmanager
