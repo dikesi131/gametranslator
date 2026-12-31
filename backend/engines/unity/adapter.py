@@ -82,7 +82,8 @@ def find_il2cpp_dumper(settings=None, override=None):
     if p and Path(p).is_file():
         return Path(p)
     base = ROOT / "tools" / "04-Unity"
-    cands = []
+    target = "win" if os.name == "nt" else "linux"
+    scored = {}
     for pattern in (
         "Il2CppDumper*/Il2CppDumper*",
         "Il2CppDumper*/*/Il2CppDumper*",
@@ -95,17 +96,33 @@ def find_il2cpp_dumper(settings=None, override=None):
                 continue
             if cand.stem != "Il2CppDumper":
                 continue
-            if os.name == "nt" and cand.suffix.lower() == ".dll":
-                sibling = cand.with_suffix(".exe")
-                if sibling.is_file():
-                    cand = sibling
-            if os.name != "nt" and cand.suffix.lower() == ".exe":
+            if os.name == "nt":
+                if cand.suffix.lower() == ".dll":
+                    sibling = cand.with_suffix(".exe")
+                    if sibling.is_file():
+                        cand = sibling
+            elif cand.suffix.lower() == ".exe":
                 dll = cand.with_suffix(".dll")
-                if dll.is_file():
-                    cand = dll
-            cands.append(cand)
-    if cands:
-        return sorted(set(cands), key=str)[-1]
+                if not dll.is_file():
+                    continue
+                cand = dll
+            low = str(cand).lower()
+            score = 0
+            if target in low:
+                score += 10
+            if "win" in low and os.name != "nt":
+                score -= 5
+            if "linux" in low and os.name == "nt":
+                score -= 5
+            if cand.suffix.lower() == ".dll":
+                score += 2
+            if os.name != "nt" and cand.suffix.lower() == "":
+                score += 4
+            if os.name == "nt" and cand.suffix.lower() == ".exe":
+                score += 4
+            scored[cand] = max(score, scored.get(cand, -999))
+    if scored:
+        return sorted(scored.items(), key=lambda kv: (kv[1], str(kv[0])))[-1][0]
     raise RuntimeError(
         "未找到 Il2CppDumper：请在 设置→引擎工具 填写 Il2CppDumper 可执行文件/.dll 路径，"
         "或将工具解压到工作区 tools/04-Unity/Il2CppDumper*/ 目录"
@@ -273,6 +290,13 @@ class UnityAdapter(EngineAdapter):
                 meta["game_title"] = lines[1].strip()
         return entries, meta
 
+    @staticmethod
+    def _il2cpp_dump_ok(returncode, out_text, dummy_dir):
+        dlls = dummy_dir.is_dir() and any(dummy_dir.glob("*.dll"))
+        # Perfare 的 config.json 默认 RequireAnyKey=true，无控制台时 DummyDll 已生成完
+        # 却会在 Console.ReadKey 抛异常导致非零退出码；仍以完成日志 + DummyDll 判定成功
+        return bool(dlls and (returncode == 0 or "Done!" in out_text))
+
     def _il2cpp_dummy_dlls(self, root, data_dir, settings, dump_root, options):
         """调用 Il2CppDumper 生成 DummyDll（按 binary+metadata 指纹缓存）"""
         dumper = find_il2cpp_dumper(settings, options.get("il2cpp_dumper"))
@@ -326,11 +350,13 @@ class UnityAdapter(EngineAdapter):
             try:
                 proc = subprocess.run(
                     cmd,
+                    stdin=subprocess.DEVNULL,
                     capture_output=True,
                     text=True,
                     encoding="utf-8",
                     errors="replace",
                     timeout=3600,
+                    env={**os.environ, "DOTNET_ROLL_FORWARD": "Major"},
                 )
             except FileNotFoundError as exc:
                 raise RuntimeError(
@@ -346,7 +372,7 @@ class UnityAdapter(EngineAdapter):
                 raise RuntimeError("Il2CppDumper 执行超时（3600s）") from exc
             out_text = (proc.stdout or "") + (proc.stderr or "")
             outputs.append((proc.returncode, out_text))
-            if proc.returncode == 0 and dummy_dir.is_dir() and any(dummy_dir.glob("*.dll")):
+            if self._il2cpp_dump_ok(proc.returncode, out_text, dummy_dir):
                 success = True
                 break
         if not success:

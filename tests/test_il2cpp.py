@@ -195,6 +195,38 @@ def test_flags_fallback():
         shutil.rmtree(tmp)
 
 
+def test_readkey_crash_accepted():
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        game = make_il2cpp_game(tmp)
+        tools = FakeTools(tmp)
+
+        def run(cmd, **kwargs):
+            cmd = [str(x) for x in cmd]
+            if len(cmd) >= 2 and cmd[0] == str(tools.runtime) and cmd[1] == str(tools.dumper):
+                out_dir = Path(cmd[-1])
+                (out_dir / "DummyDll").mkdir(parents=True, exist_ok=True)
+                (out_dir / "DummyDll" / "Assembly-CSharp.dll").write_bytes(b"MZ")
+                return subprocess.CompletedProcess(
+                    cmd,
+                    134,
+                    stdout="Generate dummy dll...\nDone!\nPress any key to exit...\n",
+                    stderr="Cannot read keys when console input is redirected",
+                )
+            return tools.run(cmd, **kwargs)
+
+        with patch.object(unity_mod.subprocess, "run", side_effect=run):
+            entries, meta = UnityAdapter().extract(
+                game,
+                options={"settings": tools.settings(), "dump_root": str(tmp / "dump")},
+            )
+            assert any(e["source"] == "名前を入力してください" for e in entries)
+            assert meta["il2cpp"]["cached"] is False
+        print("[4] Perfare RequireAnyKey 无控制台非零退出但已生成 DummyDll 仍判成功 OK")
+    finally:
+        shutil.rmtree(tmp)
+
+
 def test_errors():
     tmp = Path(tempfile.mkdtemp())
     try:
@@ -222,7 +254,7 @@ def test_errors():
             raise AssertionError("缺 metadata 应抛错")
         except RuntimeError as exc:
             assert "IL2CPP" in str(exc) and "global-metadata.dat" in str(exc), exc
-        print("[4] Dumper 失败/缺 IL2CPP metadata 错误提示 OK")
+        print("[5] Dumper 失败/缺 IL2CPP metadata 错误提示 OK")
     finally:
         shutil.rmtree(tmp)
 
@@ -231,6 +263,7 @@ def main():
     test_command_builder()
     test_positional_and_cache()
     test_flags_fallback()
+    test_readkey_crash_accepted()
     test_errors()
     print("\n=== IL2CPP TESTS PASSED ===")
 
