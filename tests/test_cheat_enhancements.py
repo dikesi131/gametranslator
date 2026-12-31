@@ -1,0 +1,103 @@
+"""Translator Cheat UI 增强版 JS 逻辑测试与资产完整性检查。
+
+用法：uv run python tests/test_cheat_enhancements.py
+（Node.js 可用时运行 tests/js/cheat_enhancements.test.mjs；否则跳过 JS 测试）
+"""
+
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+BUNDLED = ROOT / "backend" / "cheat" / "bundled"
+CHEAT = BUNDLED / "cheat"
+
+
+def test_assets():
+    required = [
+        BUNDLED / "LICENSE-CheatUI.txt",
+        BUNDLED / "version-mv.json.tmpl",
+        BUNDLED / "version-mz.json.tmpl",
+        CHEAT / "init" / "import.js",
+        CHEAT / "js" / "runtime" / "RecollectionHelper.js",
+        CHEAT / "js" / "runtime" / "EventActivation.js",
+        CHEAT / "js" / "runtime" / "SaveBackupManager.js",
+        CHEAT / "panels" / "RecollectionPanel.js",
+        CHEAT / "panels" / "SaveBackupPanel.js",
+        CHEAT / "panels" / "ValueLocksPanel.js",
+        CHEAT / "panels" / "ExtraDatabasePanel.js",
+        CHEAT / "panels" / "RawDatabasePanel.js",
+    ]
+    for path in required:
+        assert path.is_file(), f"缺少增强版资产: {path}"
+
+    nav = (CHEAT / "js" / "ui" / "NavigationModule.js").read_text(encoding="utf-8")
+    for component in (
+        "recollection-panel",
+        "save-backup-panel",
+        "value-locks-panel",
+        "extra-database-panel",
+        "raw-database-panel",
+    ):
+        assert f'component: "{component}"' in nav, f"导航未注册 {component}"
+
+    catalog = (CHEAT / "js" / "ui" / "FeatureCatalog.js").read_text(encoding="utf-8")
+    for panel in (
+        "recollection-panel",
+        "save-backup-panel",
+        "value-locks-panel",
+        "extra-database-panel",
+        "raw-database-panel",
+    ):
+        assert f'"{panel}"' in catalog, f"FeatureCatalog 未注册 {panel}"
+
+    modal = (CHEAT / "CheatModal.js").read_text(encoding="utf-8")
+    for name in (
+        "RecollectionPanel",
+        "SaveBackupPanel",
+        "ValueLocksPanel",
+        "ExtraDatabasePanel",
+        "RawDatabasePanel",
+    ):
+        assert name in modal, f"CheatModal 未注册组件 {name}"
+
+    value_locks = (CHEAT / "js" / "runtime" / "ValueLocks.js").read_text(encoding="utf-8")
+    for kind in ("actor_hp", "actor_level", "actor_param", "enemy_hp", "enemy_param"):
+        assert kind in value_locks, f"ValueLocks 缺少锁类型 {kind}"
+
+    database = (CHEAT / "js" / "runtime" / "DatabaseOverrides.js").read_text(encoding="utf-8")
+    for token in ("RAW_DATABASES", "applyRaw", "resetRaw", "rawEntries", "commonEvent"):
+        assert token in database, f"DatabaseOverrides 缺少 {token}"
+
+    print("[1] 增强版资产/导航/面板注册检查 OK")
+
+
+def test_js_suite():
+    node = shutil.which("node")
+    if not node:
+        print("[2] 跳过：未找到 node，无法运行 JS 逻辑测试")
+        return
+    script = ROOT / "tests" / "js" / "cheat_enhancements.test.mjs"
+    assert script.is_file()
+    proc = subprocess.run(
+        [node, "--experimental-default-type=module", str(script)],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    if proc.returncode != 0:
+        print(proc.stdout)
+        print(proc.stderr, file=sys.stderr)
+        raise AssertionError("JS 增强功能测试失败")
+    print(proc.stdout.strip())
+
+
+def main():
+    test_assets()
+    test_js_suite()
+    print("\n=== CHEAT ENHANCEMENT TESTS PASSED ===")
+
+
+if __name__ == "__main__":
+    main()

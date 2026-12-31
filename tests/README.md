@@ -23,8 +23,9 @@ uv run python tests/test_e2e.py
 | `test_godot.py` | Godot PCK 解析/流式重打包、`.ks`+JSON 提取回填、真实游戏只读重打包冒烟 |
 | `test_unity.py` | AutoTranslator 缓存、识别/启发式、等长补丁、真实游戏注入 |
 | `test_il2cpp.py` | IL2CPP DummyDll 编排（Il2CppDumper 两种参数风格）、缓存复用与错误提示 |
-| `test_cheat.py` | Cheat UI 状态/安装/预览/强制升级/卸载隔离（MV/MZ，临时合成游戏） |
+| `test_cheat.py` | Cheat UI 状态/安装/预览/强制升级/内置增强版/卸载隔离（MV/MZ，临时合成游戏） |
 | `test_cheat_save.py` | MV/MZ 存档编解码（LZString/zlib）、读取/编辑/校验/备份/恢复 |
+| `test_cheat_enhancements.py` | 增强版资产/导航注册检查 + Node 运行 `tests/js/cheat_enhancements.test.mjs`（回想事件、存档备份、数值锁定、数据库/原始 JSON） |
 | `test_media.py` | RMMV 加解密、PGMMV 明文透传、真实游戏 CG 导出 |
 | `test_media_api.py` | 资源提取后台任务 API |
 | `test_free_web.py` | 免费翻译 provider 解析、占位符保护、拒译识别、链式降级（默认不联网） |
@@ -61,6 +62,7 @@ uv run python tests/test_unity.py
 ## 约定
 
 - 测试产物写在系统临时目录；`data/` 下的 Unity dump 缓存已被 gitignore
+- `tests/js/` 下的 ESM 测试由 Python 包装脚本调用 Node（`--experimental-default-type=module`）；无 node 时跳过 JS 部分
 - 不要提交真实游戏路径、API key、截图或游戏文件
 - `test_*_GAME` 指向的游戏目录只读；回填测试一律使用 `patch` 模式输出到临时目录
 - 新增测试优先复用 `_server.py` 的隔离实例与 mock LLM

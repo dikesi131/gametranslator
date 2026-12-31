@@ -1,0 +1,252 @@
+// @ts-check
+
+import { DEFAULT_LIBRE_TARGET_LANG } from "./LibreLanguages.js";
+
+export const END_POINT_URL_PATTERN_TEXT_SYMBOL = "${TEXT}";
+
+export const DEFAULT_END_POINTS = {
+  ezTransWeb: {
+    id: "ezTransWeb",
+    name: "ezTransWeb (JP → KR)",
+    helpUrl: "https://github.com/HelloKS/ezTransWeb",
+    data: {
+      method: "get",
+      urlPattern: `http://localhost:5000/translate?text=${END_POINT_URL_PATTERN_TEXT_SYMBOL}`,
+    },
+  },
+  ezTransServer: {
+    id: "ezTransServer",
+    name: "eztrans-server (JP → KR)",
+    helpUrl: "https://github.com/nanikit/eztrans-server",
+    data: {
+      method: "post",
+      urlPattern: "http://localhost:8000",
+      body: END_POINT_URL_PATTERN_TEXT_SYMBOL,
+    },
+  },
+  libre: {
+    id: "libre",
+    name: "LibreTranslate Public API (Auto-detect)",
+    helpUrl: "https://portal.libretranslate.com",
+    data: {
+      id: "libre",
+      method: "post",
+      urlPattern: "https://libretranslate.com/translate",
+      apiBase: "https://libretranslate.com",
+      isLibreTranslate: true,
+      sourceLang: "auto",
+      targetLang: DEFAULT_LIBRE_TARGET_LANG,
+      requiresApiKey: true,
+    },
+  },
+  libreJa: {
+    id: "libreJa",
+    name: "LibreTranslate Public API (Japanese source)",
+    helpUrl: "https://portal.libretranslate.com",
+    data: {
+      id: "libreJa",
+      method: "post",
+      urlPattern: "https://libretranslate.com/translate",
+      apiBase: "https://libretranslate.com",
+      isLibreTranslate: true,
+      sourceLang: "ja",
+      targetLang: DEFAULT_LIBRE_TARGET_LANG,
+      requiresApiKey: true,
+    },
+  },
+  libreLocal: {
+    id: "libreLocal",
+    name: "Local LibreTranslate Docker (localhost:5000, Japanese source)",
+    helpUrl: "https://github.com/LibreTranslate/LibreTranslate",
+    data: {
+      id: "libreLocal",
+      method: "post",
+      urlPattern: "http://localhost:5000/translate",
+      isLibreTranslate: true,
+      sourceLang: "ja",
+      targetLang: DEFAULT_LIBRE_TARGET_LANG,
+      isLocal: true,
+      localDomain: "http://localhost:5000",
+    },
+  },
+  libreLocalAuto: {
+    id: "libreLocalAuto",
+    name: "Local LibreTranslate Docker (localhost:5000, Auto-detect)",
+    helpUrl: "https://github.com/LibreTranslate/LibreTranslate",
+    data: {
+      id: "libreLocalAuto",
+      method: "post",
+      urlPattern: "http://localhost:5000/translate",
+      isLibreTranslate: true,
+      sourceLang: "auto",
+      targetLang: DEFAULT_LIBRE_TARGET_LANG,
+      isLocal: true,
+      localDomain: "http://localhost:5000",
+    },
+  },
+  libreLocalBalanced: {
+    id: "libreLocalBalanced",
+    name: "Local LibreTranslate Docker (Ports 5000, 5001, 5002 Load Balanced, Japanese source)",
+    helpUrl: "https://github.com/LibreTranslate/LibreTranslate",
+    data: {
+      id: "libreLocalBalanced",
+      method: "post",
+      urlPattern: "http://localhost:5000/translate",
+      isLibreTranslate: true,
+      sourceLang: "ja",
+      targetLang: DEFAULT_LIBRE_TARGET_LANG,
+      isLocal: true,
+      localDomain:
+        "http://localhost:5000,http://localhost:5001,http://localhost:5002",
+    },
+  },
+  libreLocalBalancedAuto: {
+    id: "libreLocalBalancedAuto",
+    name: "Local LibreTranslate Docker (Ports 5000, 5001, 5002 Load Balanced, Auto-detect)",
+    helpUrl: "https://github.com/LibreTranslate/LibreTranslate",
+    data: {
+      id: "libreLocalBalancedAuto",
+      method: "post",
+      urlPattern: "http://localhost:5000/translate",
+      isLibreTranslate: true,
+      sourceLang: "auto",
+      targetLang: DEFAULT_LIBRE_TARGET_LANG,
+      isLocal: true,
+      localDomain:
+        "http://localhost:5000,http://localhost:5001,http://localhost:5002",
+    },
+  },
+  ollamaLocal: {
+    id: "ollamaLocal",
+    name: "🤖 Ollama Local LLM (localhost:11434, JA → EN)",
+    helpUrl: "https://ollama.com",
+    data: {
+      id: "ollamaLocal",
+      isLLM: true,
+      isLocal: true,
+      apiUrl: "http://localhost:11434/v1/chat/completions",
+      model: "qwen3:8b",
+      sourceLang: "Japanese",
+      targetLang: "English",
+    },
+  },
+  openai: {
+    id: "openai",
+    name: "🤖 OpenAI API (GPT-4o-mini, JA → EN)",
+    helpUrl: "https://platform.openai.com/api-keys",
+    data: {
+      id: "openai",
+      isLLM: true,
+      isLocal: false,
+      apiUrl: "https://api.openai.com/v1/chat/completions",
+      model: "gpt-4o-mini",
+      sourceLang: "Japanese",
+      targetLang: "English",
+      requiresApiKey: true,
+    },
+  },
+  googleGemini: {
+    id: "googleGemini",
+    name: "🤖 Google Gemini API (JA → EN)",
+    helpUrl: "https://aistudio.google.com/app/apikey",
+    data: {
+      id: "googleGemini",
+      isLLM: true,
+      isLocal: false,
+      apiUrl:
+        "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+      model: "gemini-2.0-flash",
+      sourceLang: "Japanese",
+      targetLang: "English",
+      requiresApiKey: true,
+    },
+  },
+  llmCustom: {
+    id: "llmCustom",
+    name: "🤖 Custom LLM API (OpenAI-compatible)",
+    helpUrl: "https://ollama.com",
+    data: {
+      id: "llmCustom",
+      isLLM: true,
+      isLocal: true,
+      apiUrl: "http://localhost:11434/v1/chat/completions",
+      model: "qwen3:8b",
+      sourceLang: "Japanese",
+      targetLang: "English",
+    },
+  },
+};
+
+export const RECOMMEND_CHUNK_SIZE = {
+  ezTransWeb: 500,
+  ezTransServer: 100,
+  libre: 20,
+  libreJa: 20,
+  libreLocal: 100,
+  libreLocalAuto: 100,
+  libreLocalBalanced: 150,
+  libreLocalBalancedAuto: 150,
+  ollamaLocal: 100,
+  openai: 100,
+  googleGemini: 100,
+  llmCustom: 100,
+};
+
+export const MAX_CHUNK_SIZE = {
+  ezTransWeb: 1000,
+  ezTransServer: 500,
+  libre: 50,
+  libreJa: 50,
+  libreLocal: 200,
+  libreLocalAuto: 200,
+  libreLocalBalanced: 300,
+  libreLocalBalancedAuto: 300,
+  ollamaLocal: 200,
+  openai: 200,
+  googleGemini: 200,
+  llmCustom: 200,
+};
+
+export const MAX_PARALLEL_REQUESTS = {
+  ezTransWeb: 50,
+  ezTransServer: 20,
+  libre: 1,
+  libreJa: 1,
+  libreLocal: 4,
+  libreLocalAuto: 4,
+  libreLocalBalanced: 12,
+  libreLocalBalancedAuto: 12,
+  ollamaLocal: 3,
+  openai: 10,
+  googleGemini: 10,
+  llmCustom: 3,
+};
+
+export const BATCH_TRANSLATION = {
+  delimiter: " ⟨SEP⟩ ",
+  maxBatchLength: {
+    libre: 2000,
+    libreJa: 2000,
+    libreLocal: 4000,
+    libreLocalAuto: 4000,
+    libreLocalBalanced: 4000,
+    libreLocalBalancedAuto: 4000,
+    ollamaLocal: 3000,
+    openai: 4000,
+    googleGemini: 4000,
+    llmCustom: 3000,
+  },
+  maxBatchItems: {
+    libre: 30,
+    libreJa: 30,
+    libreLocal: 60,
+    libreLocalAuto: 60,
+    libreLocalBalanced: 60,
+    libreLocalBalancedAuto: 60,
+    ollamaLocal: 50,
+    openai: 80,
+    googleGemini: 80,
+    llmCustom: 50,
+  },
+  excludeFromBatch: ["ezTransWeb", "ezTransServer"],
+};

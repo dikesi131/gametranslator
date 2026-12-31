@@ -80,7 +80,7 @@ translator/
 │   │   └── godot/            #   Godot: pure-Python PCK parse/stream-repack + .ks/JSON extract/inject inside PCK
 │   ├── inventory.py          # game-library scanner: engine + localization status (incl. Cheat UI version)
 │   ├── importer.py           # import MTool JSON / game_messages.csv / TSV
-│   ├── cheat/                # cheats: Cheat UI installer wrapper + MV/MZ save editor (LZString/zlib)
+│   ├── cheat/                # cheats: bundled Translator Cheat UI enhanced edition (MIT) + MV/MZ save editor
 │   ├── media/                # asset extraction core (CG/audio/video, 3 engines; shared by API & CLI)
 │   ├── translate/            # translation providers (OpenAI-compatible + free-web fallback)
 │   └── api/                  # REST routes: projects/entries/glossary/translate/media/runtime/cheat/names/imports/inventory/settings
@@ -121,12 +121,18 @@ translator/
   - Extract: `tyrano/data/scenario/**/*.ks` inside PCK (reuses Tyrano line parsing; kinds `tyrano_text`/`tyrano_name`; excludes `old/` and `_preview`) plus player-visible `title`/`name` fields in `data/chapters/`, `data/recollections/`, `minigame/run_game/data/stages/` JSON (kind `godot_json`)
   - Inject: only rewritten `.ks`/JSON entries are replaced; all other files are stream-copied byte-for-byte with recomputed offset/size/md5 and a rewritten directory offset. Patch mode emits a new PCK + install note; game mode backs up to `.pck.bak-telegames` first; invalid locations never write a broken archive
   - Limits: unencrypted/uncompressed PCK v4 only; encrypted PCKs point to GodotPCKExplorer / GDRE Tools
-- **Cheats / Cheat UI & save editor (RPG Maker MV/MZ, MVP)**:
-  - The per-project “Cheats” button opens a dialog with “Cheat UI” and “Save Editor” tabs
-  - Cheat UI management: discovers local packages (`cheat_package_path` in Settings, or the highest version under `~/softwares/rpg-cheat-ui-*`), shows installed version/directory consistency/update hints, and calls `install_rpgmaker_tools.py` `install-cheat` / `uninstall-cheat` with dry-run support; upgrade/repair with `--force` keeps a `cheat.bak-telegames/` backup, and uninstall only removes Cheat UI without touching Hendrix/CSV/plugins.js
+- **Cheats / Translator Cheat UI enhanced edition & save editor (RPG Maker MV/MZ)**:
+  - The per-project “Cheats” button opens a dialog with “Cheat UI Enhanced” and “Save Editor” tabs
+  - **Bundled Translator Cheat UI enhanced edition**: a controlled enhanced fork of MIT-licensed Cheat UI v1.14.1 bundled under `backend/cheat/bundled/` (see `UPSTREAM.md` / `LICENSE-CheatUI.txt`), using one `cheat/` directory, one `main.js` loader and one `main.js.bak-cheat` backup; `cheat_package_path` remains as an optional advanced override
+  - Enhancements:
+    - **Recollection / Events**: scans all events on the current map (including hidden/condition-unmet events), shows page conditions, command summaries, common events and script/plugin warnings, supports keyword detection and cross-map map scanning; users individually choose **Play this event page**, **Satisfy page conditions** (switches/variables/self switches; item/actor conditions need confirmation), **Teleport beside event**, **View in Event Analyzer** or **Run linked common event**, plus restore of helper-made condition snapshots; **no batch playback or queue**
+    - **Save Backups / Auto Backup**: in-game manual snapshots, post-save auto backup, timed auto backup, retention pruning, full/single-file restore with automatic safety backup (desktop NW.js only)
+    - **Extended Value Locks**: besides existing gold/items/switches/variables/state/timer, locks actor/enemy HP/MP/TP, actor level/EXP and 8 parameters, with a central Value Locks management panel
+    - **Database editor expansion + Raw JSON editor**: structured editing for Actors/Items/Weapons/Armors/States/CommonEvent basics; raw JSON editor for 15+ tables per record (including plugin fields) with validation, change summary, import/export and reset; all edits are runtime/save overrides and never modify original `data/*.json`
+  - Management: detects installed state (missing / upstream Cheat UI / Translator enhanced), consistency and updates; calls `install_rpgmaker_tools.py` `install-cheat` / `uninstall-cheat` with dry-run; forced upgrades keep `cheat.bak-telegames/`; uninstall only removes Cheat UI without touching Hendrix/CSV/plugins.js
   - Save editor: reads MV `.rpgsave` (LZString Base64) and MZ `.rmmzsave` (pako zlib binary string written via Node UTF-8, plus raw zlib fallback); edits **gold, items, weapons, armors, switches, variables**; names/IDs come from the game’s `data/*.json`
   - Writes are backed up to `save/_translator_backups/` and applied via atomic replace; selected/none backup restore is supported (current file is backed up before restore); only `file*.rpgsave/.rmmzsave` are listed — `config`/`global` saves are not touched
-  - Limits: RPG Maker MV/MZ only; actors/map editing and custom encrypted save formats are out of scope; close the game before editing
+  - Limits: RPG Maker MV/MZ only; the offline save editor does not cover actor/map/custom encrypted formats; close the game before editing saves; raw JSON has no field-level validation and can break game logic
 - **One-click asset extraction (CG/audio/video)**: `backend/media/` core, same implementation behind two entry points, auto engine detection:
   - **Workbench**: per-project “Assets” button → pick categories/output dir (Unity projects additionally choose audio/image transcode formats) → background job with live progress + cancel (`/media/extract|status|stop`) → completion notification with per-category summary
   - **CLI**: `scripts/media_extract.py` for batch/headless use
@@ -165,8 +171,8 @@ uv run python scripts/media_extract.py <game_dir> -o <out> --kinds cg,audio
 | POST | `/api/settings/test` | LLM connectivity test |
 | POST | `/api/settings/test-fallback` | probe free fallback providers (no save) |
 | GET | `/api/projects/{id}/runtime/status` | RPG Maker runtime/Hendrix status |
-| GET | `/api/projects/{id}/cheat/status` | RPG Maker Cheat UI status/version/local package info |
-| POST | `/api/projects/{id}/cheat/install` | install/upgrade Cheat UI `{dry_run, force}` |
+| GET | `/api/projects/{id}/cheat/status` | Translator Cheat UI enhanced edition status/version/package info |
+| POST | `/api/projects/{id}/cheat/install` | install/upgrade Translator Cheat UI enhanced edition `{dry_run, force}` |
 | POST | `/api/projects/{id}/cheat/uninstall` | uninstall Cheat UI only `{dry_run, force}` |
 | GET | `/api/projects/{id}/cheat/saves` | list MV/MZ save slots and summaries |
 | GET / PUT | `/api/projects/{id}/cheat/saves/{slot}` | read/edit save (gold/items/weapons/armors/switches/variables) |
@@ -202,7 +208,7 @@ The suite lives in `tests/` and runs as standalone scripts (no pytest): `uv run 
 
 - **12-step E2E** (spins up an isolated backend instance + mock LLM; no real API key needed): settings connectivity → project creation/engine detection → extract → filter → human translation → glossary → batch MT (concurrent) → stats/CSV → inject → per-item content verification (command-chain expansion, index shifts, compact format) → patch read-back → TM hits
 - **Per-engine integration**: PGMMV decrypt/inject/letterLayout; Unity AutoTranslator cache format / equal-length patch / font replacement full chain, IL2CPP DummyDll orchestration & caching; Tyrano asar IO / repack; Godot PCK parse / stream-repack / `.ks`+JSON extract+inject; asset extraction across three engines (real-game smoke tests auto-skip when the env vars are unset)
-- **Cheats**: Cheat UI status/install/dry-run/forced upgrade/uninstall isolation; MV/MZ save list/read/edit/validation/auto-backup/restore (incl. LZString fixed vectors and MZ codec simulation)
+- **Cheats**: Cheat UI enhanced status/install/dry-run/forced upgrade/uninstall isolation; recollection/event scanning and single-event play/condition completion/snapshot restore; in-game save backup/auto backup/restore/prune; ValueLocks actor/enemy extensions and persistence; extra structured database/raw JSON overrides; MV/MZ offline save list/read/edit/backup/restore (incl. Node JS logic tests)
 - **API**: directory browsing, MTool export, glossary batch import with conflict arbitration, settings persistence, media-extraction background jobs
 
 ## Dependency Management (uv)
@@ -221,7 +227,7 @@ uv run <cmd>                             # run any command inside .venv, no acti
 - PGMMV: text baked into images is out of scope (edit `Resources/img` separately); verify font-atlas rendering on device after letterLayout expansion; the `pgmdec` wheel targets win_amd64/py3.11 — other platforms follow the hints in `backend/engines/pgmmv/crypto.py`
 - Unity: IL2CPP static extraction requires a configured Il2CppDumper (otherwise the error recommends the runtime route); if metadata is too new/encrypted or the dumper fails, try Cpp2IL / the AtiDev17 fork; large games need a full AssetStudioMod load (2.7 GB ≈ 2–4 min, extract request blocks); equal-length patch only covers byte-equal translations — others go through the AutoTranslator runtime route or manual UABEA editing; **AutoTranslator requires an all-ASCII game path** (with CJK paths every Mono HarmonyX hook fails, BepInEx#318); MTool does not support Unity, related artifacts removed
 - Godot: unencrypted/uncompressed PCK v4 and Tyrano `.ks`/JSON titles only; encrypted PCKs and `.gdc`/`.scn` decompilation are out of built-in scope (use GodotPCKExplorer / GDRE Tools); repacking is a streaming whole-archive copy (tens of seconds for ~1 GB); verify the repacked PCK loads in-game on Windows/Proton
-- Cheats: RPG Maker MV/MZ local single-player games only for now; Cheat UI itself is not bundled in the repo (MIT, read from a local package); the save editor covers gold/items/weapons/armors/switches/variables only — actor/map editing and custom encrypted save formats are not supported; close the game before editing, and automatic backups do not remove the inherent risk of modifying saves
+- Cheats: RPG Maker MV/MZ local single-player games only for now; the bundled enhanced edition includes upstream Cheat UI v1.14.1 (MIT, license/upstream notice preserved); in-game save backups require desktop NW.js; raw JSON editing has no field validation and may break game logic; the offline save editor covers gold/items/weapons/armors/switches/variables only — close the game before editing
 - Asset extraction: first Unity export of a large game takes minutes and disk space (DAINSLAVE-class videos ≈ 2.7 GB; cached CG extraction < 5 s in practice); jobs run in background threads and are cancellable; Sprite and Texture2D overlap in atlases (filtering can be added later); job state lives in memory — a backend restart loses in-flight jobs (produced files remain)
 - If a batch MT response count mismatches the input, the whole batch is marked failed (reduce batch_size or retry in UI)
 - Single-user local tool: no auth, listens on 127.0.0.1 only

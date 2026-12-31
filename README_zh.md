@@ -80,7 +80,7 @@ translator/
 │   │   └── godot/            #   Godot：纯 Python PCK 解析/流式重打包 + PCK 内 .ks/JSON 提取回填
 │   ├── inventory.py          # 游戏库扫描：引擎 + 汉化状态识别（含 Cheat UI 版本）
 │   ├── importer.py           # 导入 MTool JSON / game_messages.csv / TSV
-│   ├── cheat/                # 作弊：Cheat UI 托管安装 + MV/MZ 存档编辑（LZString/zlib）
+│   ├── cheat/                # 作弊：内置 Translator Cheat UI 增强版（vendored MIT）安装 + MV/MZ 存档编辑（LZString/zlib）
 │   ├── media/                  # 资源提取核心（CG/音频/视频，三引擎分发，CLI 与工作台 API 共用）
 │   ├── translate/            # 翻译提供商适配层（OpenAI 兼容 + 免费网页接口降级）
 │   └── api/                  # REST 路由：projects/entries/glossary/translate/media/runtime/cheat/names/imports/inventory/settings
@@ -121,12 +121,18 @@ translator/
   - 提取：PCK 内 `tyrano/data/scenario/**/*.ks`（复用 Tyrano 行级解析，kind=`tyrano_text`/`tyrano_name`，排除 `old/` 与 `_preview`）以及 `data/chapters/`、`data/recollections/`、`minigame/run_game/data/stages/` JSON 中玩家可见的 `title`/`name`（kind=`godot_json`）
   - 回填：只替换译文涉及的 `.ks`/JSON，其余文件按原始字节流式拷贝并重算 offset/size/md5，更新目录偏移；补丁模式输出新 PCK + 安装说明，直接覆盖模式先备份 `.pck.bak-telegames`；未修改文件不重写、非法定位不会写出坏包
   - 限制：仅支持未加密/未压缩 PCK v4；加密 PCK 提示改用 GodotPCKExplorer / GDRE Tools
-- **作弊 / Cheat UI 与存档编辑（RPG Maker MV/MZ，MVP）**：
-  - 项目行「作弊」按钮打开对话框，分「Cheat UI」和「存档编辑」两个页签
-  - Cheat UI 托管：检测本地源包（设置项 `cheat_package_path`，留空自动发现 `~/softwares/rpg-cheat-ui-*` 中版本最高者）、显示已安装版本/目录一致性/更新提示；通过 `install_rpgmaker_tools.py` 的 `install-cheat` / `uninstall-cheat` 执行安装、升级、卸载，支持 dry-run；升级/修复时可 `--force` 并保留 `cheat.bak-telegames/` 备份，卸载只移除 Cheat UI 不影响 Hendrix/CSV/plugins.js
+- **作弊 / Translator Cheat UI 增强版与存档编辑（RPG Maker MV/MZ）**：
+  - 项目行「作弊」按钮打开对话框，分「作弊面板（Cheat UI 增强版）」和「存档编辑」两个页签
+  - **内置 Translator Cheat UI 增强版**：以 MIT 许可的 Cheat UI v1.14.1 为底座构建的受控增强版，打包在 `backend/cheat/bundled/`（见 `UPSTREAM.md` / `LICENSE-CheatUI.txt`），单目录 `cheat/`、单 `main.js` loader、单 `main.js.bak-cheat` 备份，不再需要两套面板；设置项 `cheat_package_path` 仅作为高级外部覆盖
+  - 增强功能：
+    - **回想 / 事件助手**：扫描当前地图全部事件（含条件未满足的隐藏事件），显示页面条件/命令摘要/公共事件/脚本插件警告，支持关键词识别与跨地图扫描；用户逐个选择事件执行**播放此事件页**、**满足出现条件**（开关/变量/局部开关；道具/角色需确认）、**传送到事件旁**、**查看事件分析**、**执行关联公共事件**，并可恢复助手修改过的条件快照；**不做批量播放/队列**
+    - **存档备份 / 自动备份**：游戏内手动快照、每次游戏内存档后自动备份、定时自动备份、保留份数清理、整包/单文件恢复，恢复前自动创建安全备份（桌面 NW.js 可用）
+    - **数值锁定扩展**：除原有金币/物品/开关变量/状态/计时器外，新增角色与敌人的 HP/MP/TP、角色等级/EXP、8 项能力值锁定，并新增「数值锁定」管理面板
+    - **数据库编辑器扩展 + 原始 JSON 编辑器**：结构化新增角色/道具/武器/防具/状态/公共事件基础字段；原始 JSON 编辑器支持 15+ 数据表单记录编辑（含插件自定义字段）、校验、变更摘要、导入导出、重置；所有修改仅运行时覆盖并随存档保存，不修改游戏原始 `data/*.json`
+  - 托管：检测已安装状态（未安装 / 上游 Cheat UI / Translator 增强版）、文件一致性与更新提示；通过 `install_rpgmaker_tools.py` 的 `install-cheat` / `uninstall-cheat` 安装、升级、卸载，支持 dry-run；升级/修复时可 `--force` 并保留 `cheat.bak-telegames/` 备份，卸载只移除 Cheat UI 不影响 Hendrix/CSV/plugins.js
   - 存档编辑：支持 MV `.rpgsave`（LZString Base64）与 MZ `.rmmzsave`（pako zlib + Node UTF-8 落盘格式，并兼容原始 zlib），可修改**金钱、道具、武器、防具、开关、变量**；物品/开关/变量名称从游戏 `data/*.json` 读取
   - 写入前自动备份到 `save/_translator_backups/`，临时文件原子替换；支持选择备份恢复（恢复前也会先备份当前存档）；只列出 `file*.rpgsave/.rmmzsave`，不修改 `config`/`global` 存档
-  - 限制：仅 RPG Maker MV/MZ；不支持角色/地图编辑与自定义加密存档格式；编辑前需关闭游戏
+  - 限制：仅 RPG Maker MV/MZ；存档编辑不支持角色/地图/自定义加密格式；编辑存档前需关闭游戏；原始 JSON 编辑不做字段级校验，可能破坏游戏逻辑
 - **资源一键提取（CG/音频/视频）**：`backend/media/` 核心库，两种入口共用同一实现，自动识别引擎：
   - **工作台**：项目行「资源」按钮 → 勾选类别/输出目录（Unity 项目另可选音频/图片转码格式）→ 后台任务 + 实时进度条 + 可取消（`/media/extract|status|stop`）→ 完成通知带分类汇总
   - **CLI**：`scripts/media_extract.py`，适合批处理/无 UI 场景
@@ -165,8 +171,8 @@ uv run python scripts/media_extract.py <游戏目录> -o <输出> --kinds cg,aud
 | POST | `/api/settings/test` | LLM 连通性测试 |
 | POST | `/api/settings/test-fallback` | 测试免费降级接口（不保存设置） |
 | GET | `/api/projects/{id}/runtime/status` | RPG Maker 运行时/Hendrix 状态 |
-| GET | `/api/projects/{id}/cheat/status` | RPG Maker Cheat UI 状态/版本/本地源包信息 |
-| POST | `/api/projects/{id}/cheat/install` | 安装/升级 Cheat UI `{dry_run, force}` |
+| GET | `/api/projects/{id}/cheat/status` | Translator Cheat UI 增强版状态/版本/源包信息 |
+| POST | `/api/projects/{id}/cheat/install` | 安装/升级 Translator Cheat UI 增强版 `{dry_run, force}` |
 | POST | `/api/projects/{id}/cheat/uninstall` | 仅卸载 Cheat UI `{dry_run, force}` |
 | GET | `/api/projects/{id}/cheat/saves` | 列出 MV/MZ 存档槽位与摘要 |
 | GET / PUT | `/api/projects/{id}/cheat/saves/{slot}` | 读取/修改存档（金钱/道具/武器/防具/开关/变量） |
@@ -202,7 +208,7 @@ uv run python scripts/media_extract.py <游戏目录> -o <输出> --kinds cg,aud
 
 - **E2E 12 步**（自动拉起隔离后端实例 + 模拟 LLM，无需真实 API key）：设置连通 → 建项目/引擎识别 → 提取 → 筛选 → 人工翻译 → 术语表 → 批量机翻（并发）→ 统计/CSV → 回填 → 内容逐项验证（指令链扩展、索引位移、紧凑格式）→ 补丁回读 → 翻译记忆命中
 - **引擎集成**：PGMMV 解密/回填/letterLayout 扩充；Unity AutoTranslator 缓存格式/等长补丁/字体替换全链路、IL2CPP DummyDll 编排与缓存；Tyrano asar 读写/重打包；Godot PCK 解析/流式重打包/`.ks`+JSON 提取回填；资源提取三引擎（含真实游戏条件冒烟，未设置环境变量时自动跳过）
-- **作弊**：Cheat UI 状态/安装/dry-run/升级强制保护/卸载隔离；MV/MZ 存档列表/读取/编辑/字段校验/自动备份/恢复（含 LZString 固定向量与真实 MZ 编解码格式模拟）
+- **作弊**：Cheat UI 增强版状态/安装/dry-run/强制升级/卸载隔离；回想/事件扫描与单个执行/满足条件/快照恢复；存档备份/自动备份/恢复/清理；ValueLocks 角色敌人全数值锁与持久化；数据库结构化扩展与原始 JSON override；MV/MZ 离线存档读取/编辑/备份/恢复（含 Node JS 逻辑测试）
 - **API**：目录浏览、MTool 导出、术语批量导入冲突裁决、设置持久化、资源提取后台任务
 
 ## 依赖管理（uv）
@@ -224,7 +230,7 @@ uv run <cmd>                             # 在 .venv 中运行任意命令，无
 - PGMMV：图片内嵌文字不在文本回填范围（需另行修图替换 Resources/img）；letterLayout 扩充后建议实机验证字体图集渲染；`pgmdec` 依赖为 win_amd64/py3.11 平台 wheel，其他平台需按 `backend/engines/pgmmv/crypto.py` 提示自行安装
 - Unity：IL2CPP 静态提取需配置 Il2CppDumper（未配置时提示走运行时路线）；metadata 版本过新/加密或 Dumper 失败时可换 Cpp2IL / AtiDev17 分支；大型游戏提取需 AssetStudioMod 全量加载（2.7GB ≈ 2~4 分钟，提取请求会阻塞等待）；等长静态补丁只覆盖字节等长的译文，不等长文本走 AutoTranslator 运行时方案或 UABEA 手工；**AutoTranslator 要求游戏路径全 ASCII**（含中文/日文路径时 Mono 的 HarmonyX 钩子全部失败，BepInEx#318）；MTool 不支持 Unity，已移除相关产物
 - Godot：仅支持未加密/未压缩的 PCK v4 与 Tyrano `.ks`/JSON 标题；加密 PCK、`.gdc`/`.scn` 反编译不在内置范围（可借助 GodotPCKExplorer / GDRE Tools）；重打包为流式整包拷贝（1GB 级约数十秒）；PCK 加载效果需在 Windows/Proton 实机启动确认
-- 作弊：目前仅支持 RPG Maker MV/MZ 本地单人游戏；Cheat UI 本体不随仓库分发（MIT，从本机源包读取）；存档编辑仅覆盖金钱/道具/武器/防具/开关/变量，角色等级/地图/自定义插件存档格式暂不支持；编辑前必须关闭游戏，写入前自动备份但使用风险仍需自行承担
+- 作弊：目前仅支持 RPG Maker MV/MZ 本地单人游戏；内置增强版包含上游 Cheat UI v1.14.1（MIT，保留许可与上游说明）；游戏内存档备份仅支持 NW.js 桌面版；原始 JSON 编辑不做字段校验，可能破坏游戏逻辑；存档编辑仅覆盖金钱/道具/武器/防具/开关/变量，编辑前必须关闭游戏
 - 资源提取：Unity 大型游戏首次导出耗时数分钟且占磁盘（DAINSLAVE 视频 2.7GB 级；有缓存后 CG 提取实测 <5s），任务在后台线程执行、可随时取消；Sprite 与 Texture2D 有图集重复，只要立绘/背景时可后续加过滤；任务状态存内存，重启后端后进行中任务丢失（产物文件保留）
 - 机翻返回数量与输入不符时整批记为失败（可调小 batch_size 或在界面重试）
 - 单用户本地工具：无鉴权，仅监听 127.0.0.1

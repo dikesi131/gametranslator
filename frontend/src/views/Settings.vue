@@ -140,9 +140,10 @@
         </el-form-item>
         <el-form-item label="Cheat UI 源包">
           <el-input v-model="form.cheat_package_path"
-                    placeholder="留空自动发现 ~/softwares/rpg-cheat-ui-*/（选版本最高的本地包）" />
+                    placeholder="留空使用内置 Translator 增强版；也可填写自定义增强/上游源包目录" />
           <div class="muted small">
-            RPG Maker MV/MZ 作弊面板（MIT）；源包需含 mv/www/cheat 或 mz/cheat 与版本文件。
+            默认使用仓库内置的 Translator Cheat UI 增强版（基于 MIT 许可的 Cheat UI v1.14.1）；
+            此处仅用于高级覆盖/测试，源包需含 mv/www/cheat 或 mz/cheat 与版本文件。
           </div>
         </el-form-item>
       </el-form>

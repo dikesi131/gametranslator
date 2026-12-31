@@ -4,6 +4,7 @@
 所有修改都在临时合成游戏目录中进行，不触碰真实游戏。
 """
 
+import json
 import shutil
 import sys
 import tempfile
@@ -206,6 +207,43 @@ def main():
             assert not st["package_available"] and st["package_error"], st
             r = c.post(f"/api/projects/{mv['id']}/cheat/install", json={"dry_run": False})
             assert r.status_code == 400, r.text
+
+            # 默认使用内置 Translator 增强版（不配置外部源包）
+            c.put("/api/settings", json={"settings": {"cheat_package_path": str(pkg_new)}})
+            r = c.post(
+                f"/api/projects/{mv['id']}/cheat/install",
+                json={"dry_run": False, "force": True},
+            ).json()
+            assert r["ok"], r
+            st = c.get(f"/api/projects/{mv['id']}/cheat/status").json()
+            assert st["installed_flavor"] == "upstream", st
+            c.put("/api/settings", json={"settings": {"cheat_package_path": ""}})
+            st = c.get(f"/api/projects/{mv['id']}/cheat/status").json()
+            assert st["package_bundled"] and st["package_flavor"] == "translator", st
+            assert st["package_enhancement_version"] == "1.0.0", st
+            assert st["update_available"] and st["requires_force"], st
+            r = c.post(
+                f"/api/projects/{mv['id']}/cheat/install",
+                json={"dry_run": False, "force": True},
+            ).json()
+            assert r["ok"], r
+            st = c.get(f"/api/projects/{mv['id']}/cheat/status").json()
+            assert st["installed_flavor"] == "translator", st
+            assert st["installed_enhancement_version"] == "1.0.0", st
+            assert st["dir_match"] and st["version_match"], st
+            version_meta = json.loads(
+                (mv_game / "www" / "cheat-version-description.json").read_text(encoding="utf-8")
+            )
+            assert version_meta["flavor"] == "translator"
+            assert version_meta["enhancement_version"] == "1.0.0"
+            assert (mv_game / "www" / "cheat" / "panels" / "RecollectionPanel.js").is_file()
+            assert (mv_game / "www" / "cheat" / "panels" / "SaveBackupPanel.js").is_file()
+            assert (mv_game / "www" / "cheat" / "panels" / "ValueLocksPanel.js").is_file()
+            assert (mv_game / "www" / "cheat" / "panels" / "RawDatabasePanel.js").is_file()
+            assert (mv_game / "www" / "cheat" / "js" / "runtime" / "EventActivation.js").is_file()
+            # 单面板：main.js 仍只有一段 loader
+            main_now = (mv_game / "www" / "js" / "main.js").read_text(encoding="utf-8")
+            assert main_now.count("cheatScript.src = \"cheat/init/import.js\"") == 1, main_now
 
         print("=== CHEAT UI TESTS PASSED ===")
     finally:

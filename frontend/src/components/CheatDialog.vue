@@ -8,10 +8,11 @@
     @open="loadAll"
   >
     <el-tabs v-model="activeTab">
-      <el-tab-pane label="Cheat UI" name="cheatui">
+      <el-tab-pane label="作弊面板（Cheat UI 增强版）" name="cheatui">
         <div v-loading="statusLoading">
           <div class="muted small" style="margin-bottom: 8px">
-            Cheat UI 为 RPG Maker MV/MZ 运行时作弊面板（Ctrl+C 开关，右上角半透明）；
+            Translator Cheat UI 基于 MIT 许可的 Cheat UI v1.14.1，单面板统一安装（Ctrl+C 开关，右上角半透明）；
+            增强功能包含回想/事件助手、存档备份/自动备份、更多数值锁定、扩展数据库与原始 JSON 编辑器。
             安装/升级会备份原 cheat 目录和 main.js。
           </div>
 
@@ -21,12 +22,20 @@
               <el-tag v-if="status.installed" type="success" size="small">已安装</el-tag>
               <el-tag v-else type="warning" size="small">未安装 / 不完整</el-tag>
               <span v-if="status.installed_version" style="margin-left: 6px">
-                v{{ status.installed_version }}
+                <template v-if="status.installed_flavor === 'translator'">
+                  Translator 增强版 v{{ status.installed_enhancement_version || '1.0.0' }}
+                  （基础 v{{ status.installed_version }}）
+                </template>
+                <template v-else>上游 Cheat UI v{{ status.installed_version }}</template>
               </span>
             </el-descriptions-item>
             <el-descriptions-item label="本地源包">
               <template v-if="status.package_available">
+                {{ status.package_bundled ? '内置 Translator 增强版' : '外部源包' }}
                 v{{ status.package_version }}
+                <span v-if="status.package_enhancement_version" class="muted small">
+                  / 增强 v{{ status.package_enhancement_version }}
+                </span>
                 <span v-if="status.package_edition" class="muted small">（{{ status.package_edition }}）</span>
               </template>
               <span v-else class="muted small">未找到</span>
@@ -66,14 +75,16 @@
             type="info"
             :closable="false"
             style="margin-top: 8px"
-            :title="`检测到新版本：v${status.installed_version} → v${status.package_version}`"
+            :title="status.installed_flavor === 'translator'
+              ? `检测到增强版更新：v${status.installed_version} / 增强 v${status.installed_enhancement_version} → v${status.package_version} / 增强 v${status.package_enhancement_version}`
+              : `可升级为 Translator 增强版（当前为上游 Cheat UI v${status.installed_version}，目标基础 v${status.package_version}）`"
           />
           <el-alert
             v-if="status && status.package_available && status.installed && status.requires_force"
             type="warning"
             :closable="false"
             style="margin-top: 8px"
-            title="当前安装文件与本地源包不一致；升级/修复需要勾选「强制替换」后执行。"
+            title="当前安装文件与本地增强包不一致（例如从上游 Cheat UI 升级）；升级/修复需要勾选「强制替换」后执行。"
           />
 
           <div style="margin-top: 12px">
@@ -90,7 +101,9 @@
             <el-button size="small" type="primary" :loading="cheatBusy"
                        :disabled="!status?.package_available"
                        @click="doCheatInstall(false)">
-              {{ status?.installed ? '升级 / 修复' : '安装 Cheat UI' }}
+              {{ status?.installed
+                ? (status.installed_flavor === 'translator' ? '修复 / 重装增强版' : '升级为增强版')
+                : '安装 Translator 增强版' }}
             </el-button>
             <el-button size="small" :loading="cheatBusy" :disabled="!status?.installed && !status?.cheat_dir_exists"
                        @click="doCheatUninstall(true)">预览卸载</el-button>

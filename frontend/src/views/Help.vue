@@ -245,16 +245,25 @@
         RPG Maker 项目的「作弊」按钮打开作弊对话框，分为两个页签：
       </p>
       <ul>
-        <li><b>Cheat UI</b>：检测/安装/升级/卸载 Cheat UI 运行时作弊面板（游戏内 <code>Ctrl+C</code> 开关）。
-          本地源包默认自动发现 <code>~/softwares/rpg-cheat-ui-*</code>（选版本最高者），也可在「设置 → 引擎工具 → Cheat UI 源包」指定；
-          安装/升级前可先预览（dry-run），已有不同版本时需勾选「强制替换」，旧 <code>cheat/</code> 会备份为
-          <code>cheat.bak-telegames/</code>；卸载只移除 Cheat UI，不影响 Hendrix/CSV。</li>
-        <li><b>存档编辑</b>：选择 <code>file*.rpgsave</code>（MV）或 <code>file*.rmmzsave</code>（MZ），修改金钱、道具、武器、防具、开关、变量。
+        <li><b>Translator Cheat UI 增强版</b>：默认使用内置增强包（基于 MIT 许可的 Cheat UI v1.14.1，单目录 <code>cheat/</code>、单 <code>main.js</code> loader，避免两套面板冲突）；
+          检测已安装状态（未安装 / 上游 Cheat UI / 增强版）、文件一致性与更新提示，支持安装、升级为增强版、修复、卸载、dry-run；
+          旧 <code>cheat/</code> 备份为 <code>cheat.bak-telegames/</code>；卸载不影响 Hendrix/CSV。设置中的 Cheat UI 源包仅作高级外部覆盖。</li>
+        <li><b>游戏内增强面板</b>：
+          <ul>
+            <li><b>回想 / 事件助手</b>：扫描地图全部事件（含未满足条件的隐藏事件），查看条件与命令摘要、关键词/跨地图识别；
+              由用户逐个选择「播放此事件页」「满足出现条件」「传送到事件旁」「查看事件分析」「执行关联公共事件」，可恢复助手修改的条件快照；不做批量播放。</li>
+            <li><b>存档备份 / 自动备份</b>：手动快照、存档后/定时自动备份、保留份数清理、整包/单文件恢复，恢复前自动再备份（桌面 NW.js 可用）。</li>
+            <li><b>数值锁定</b>：除原有金币/物品/开关变量/状态/计时器外，可锁角色/敌人的 HP/MP/TP、角色等级/EXP 与 8 项能力值，集中管理。</li>
+            <li><b>扩展数据库 / 原始 JSON 编辑器</b>：结构化编辑角色/道具/武器/防具/状态/公共事件基础字段；
+              原始 JSON 可编辑 15+ 数据表的单条记录（含插件自定义字段）、校验、导入导出与重置；仅运行时覆盖并随存档保存，不改原游戏 data 文件。</li>
+          </ul>
+        </li>
+        <li><b>存档编辑（translator）</b>：选择 <code>file*.rpgsave</code>（MV）或 <code>file*.rmmzsave</code>（MZ），修改金钱、道具、武器、防具、开关、变量。
           物品/开关/变量名称读取自游戏 <code>data/*.json</code>。每次保存前自动备份到 <code>save/_translator_backups/</code>，
           支持从备份恢复（恢复前会再次备份当前存档）。</li>
       </ul>
       <el-alert type="warning" :closable="false" style="margin-top: 8px"
-                title="编辑存档前请务必关闭游戏；本功能当前仅支持 RPG Maker MV/MZ 本地单人游戏，不修改角色/地图/自定义加密存档格式。" />
+                title="编辑存档前请关闭游戏；原始 JSON 编辑不做字段校验可能破坏游戏逻辑；仅支持 RPG Maker MV/MZ 本地单人游戏，离线存档编辑不修改角色/地图/自定义加密存档格式。" />
     </el-card>
 
     <!-- 7 FAQ -->
