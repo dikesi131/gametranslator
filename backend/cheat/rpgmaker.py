@@ -167,7 +167,8 @@ def discover_cheat_package(settings, engine: str):
     if valid:
         valid.sort(key=lambda item: (item[0], str(item[1])))
         _, package, info = valid[-1]
-        return package, info, ""
+        # 返回解析后的路径：macOS 临时目录 /var → /private/var 会让下游字符串比较失配
+        return package.resolve(), info, ""
     if explicit:
         return None, None, errors[0] if errors else "未找到 Cheat UI 源包"
     if bundled_error:

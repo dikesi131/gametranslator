@@ -113,7 +113,8 @@ def test_js_suite():
     script = ROOT / "tests" / "js" / "cheat_enhancements.test.mjs"
     assert script.is_file()
     proc = subprocess.run(
-        [node, "--experimental-default-type=module", str(script)],
+        # .mjs 已强制 ESM；--experimental-default-type 在 Node 26 被移除，加上去反而跑不起来
+        [node, str(script)],
         capture_output=True,
         text=True,
         timeout=120,
