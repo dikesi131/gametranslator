@@ -8,7 +8,7 @@
 
 ## 快速开始
 
-```powershell
+```sh
 cd translator
 uv sync                              # Python 依赖（fastapi / uvicorn / httpx + dev 工具）
 cd frontend
@@ -20,20 +20,22 @@ uv run python run.py                 # 自动打开 http://127.0.0.1:8765
 
 开发模式（前端热更新）：
 
-```powershell
+```sh
 uv run python run.py --reload --no-browser   # 后端 :8765
 cd frontend && npm run dev                   # 前端 :5173（/api 自动代理到 8765）
 ```
 
 代码质量工具（dev 依赖组，uv 管理）：
 
-```powershell
+```sh
 uv run ruff check backend run.py    # lint
 uv run ruff format backend run.py   # 格式化
 uv run ty check backend             # 类型检查
 ```
 
 > 独立部署提示：RMMV 提取脚本已内置于仓库；Unity 提取需自行下载 [AssetStudioMod](https://github.com/aelurum/AssetStudioMod) CLI 并在「设置 → 引擎工具」填写路径（或放入工作区 `tools/04-Unity/`）。
+>
+> 跨平台提示：`uv sync` 会从 `vendor/` 安装当前平台对应的 `pgmdec` 轮子（Linux x86_64 / Windows x64，CPython 3.11）。Linux/macOS 做 Unity 静态提取需官方 AssetStudioMod CLI（net10 构建）+ .NET 10 Runtime。BepInEx/XUnity AutoTranslator 运行时补丁仅支持 Windows；Linux 原生请用等长/字体静态方案，或用 Proton 运行游戏。
 
 ## 使用流程
 
@@ -110,9 +112,9 @@ translator/
   - PGMMV：`Resources/{img,audio,movies}` 逐文件 Twofish 解密（复用 engines.pgmmv.crypto），明文透传
   - Unity：AssetStudioMod `-m export` 导出 Texture2D/Sprite/AudioClip/VideoClip（**Mono 与 IL2CPP 均可**，资源与脚本后端无关）；音频默认转 wav、图片默认转 png；取消时中止子进程并保留已导出文件
 
-```powershell
-uv run python scripts\media_extract.py <游戏目录>                        # 默认全类别，输出 <游戏目录>_media
-uv run python scripts\media_extract.py <游戏目录> -o <输出> --kinds cg,audio
+```sh
+uv run python scripts/media_extract.py <游戏目录>                        # 默认全类别，输出 <游戏目录>_media
+uv run python scripts/media_extract.py <游戏目录> -o <输出> --kinds cg,audio
 ```
 
 ## API 速查
@@ -157,15 +159,15 @@ uv run python scripts\media_extract.py <游戏目录> -o <输出> --kinds cg,aud
 
 ## 测试
 
-测试套件为内部开发所用，**不随本仓库分发**（见 `.gitignore` 的 `tests/`）。其覆盖范围：
+测试位于 `tests/`，全部是独立脚本（不用 pytest）：`uv run python tests/test_e2e.py`。每个 API 测试都会拉起隔离后端 + mock LLM，无需真实 API key。真实游戏冒烟通过 `GT_TEST_*` 环境变量开启（见 `tests/README.md`），未设置时自动跳过。覆盖范围：
 
 - **E2E 12 步**（自动拉起隔离后端实例 + 模拟 LLM，无需真实 API key）：设置连通 → 建项目/引擎识别 → 提取 → 筛选 → 人工翻译 → 术语表 → 批量机翻（并发）→ 统计/CSV → 回填 → 内容逐项验证（指令链扩展、索引位移、紧凑格式）→ 补丁回读 → 翻译记忆命中
-- **引擎集成**：PGMMV 解密/回填/letterLayout 扩充；Unity AutoTranslator 缓存格式/等长补丁/字体替换全链路；Tyrano asar 读写/重打包；资源提取三引擎（含真实游戏条件冒烟，缺失自动跳过）
+- **引擎集成**：PGMMV 解密/回填/letterLayout 扩充；Unity AutoTranslator 缓存格式/等长补丁/字体替换全链路；Tyrano asar 读写/重打包；资源提取三引擎（含真实游戏条件冒烟，未设置环境变量时自动跳过）
 - **API**：目录浏览、MTool 导出、术语批量导入冲突裁决、设置持久化、资源提取后台任务
 
 ## 依赖管理（uv）
 
-```powershell
+```sh
 uv sync --all-groups                     # 安装/更新全部依赖（含 dev 组）
 uv add <pkg>                             # 新增依赖（勿手改 pyproject 的依赖段）
 uv add --group dev <pkg>                 # 新增开发工具
@@ -184,6 +186,7 @@ uv run <cmd>                             # 在 .venv 中运行任意命令，无
 - 资源提取：Unity 大型游戏首次导出耗时数分钟且占磁盘（DAINSLAVE 视频 2.7GB 级；有缓存后 CG 提取实测 <5s），任务在后台线程执行、可随时取消；Sprite 与 Texture2D 有图集重复，只要立绘/背景时可后续加过滤；任务状态存内存，重启后端后进行中任务丢失（产物文件保留）
 - 机翻返回数量与输入不符时整批记为失败（可调小 batch_size 或在界面重试）
 - 单用户本地工具：无鉴权，仅监听 127.0.0.1
+- 跨平台：PGMMV 加密资源依赖 `vendor/` 中的 x86_64 轮子（CPython 3.11），其他架构需从源码编译 `pgmdec`；Unity AutoTranslator 运行时补丁仍仅支持 Windows。
 
 ## 许可证
 

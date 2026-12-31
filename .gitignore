@@ -10,8 +10,8 @@ data/
 config.json
 config.json.tmp
 
-# 测试套件（内部开发用，不随仓库分发）
-tests/
+# 测试运行产物（测试源码已纳入仓库）
+.test-artifacts/
 
 # 编辑器/工具缓存
 .mypy_cache/

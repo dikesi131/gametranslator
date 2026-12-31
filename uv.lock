@@ -1,6 +1,11 @@
 version = 1
 revision = 5
 requires-python = ">=3.11"
+resolution-markers = [
+    "python_full_version < '3.12' and sys_platform == 'win32'",
+    "python_full_version < '3.12' and sys_platform == 'linux'",
+    "python_full_version >= '3.12' or (sys_platform != 'linux' and sys_platform != 'win32')",
+]
 
 [[package]]
 name = "annotated-doc"
@@ -376,9 +381,23 @@ wheels = [
 [[package]]
 name = "pgmdec"
 version = "0.6.0"
-source = { url = "https://github.com/wqhanginge/PGMMV_Decrypter/releases/download/v0.6.0/pgmdec-0.6.0-cp311-cp311-win_amd64.whl" }
+source = { path = "vendor/pgmdec-0.6.0-cp311-cp311-linux_x86_64.whl" }
+resolution-markers = [
+    "python_full_version < '3.12' and sys_platform == 'linux'",
+]
 wheels = [
-    { url = "https://github.com/wqhanginge/PGMMV_Decrypter/releases/download/v0.6.0/pgmdec-0.6.0-cp311-cp311-win_amd64.whl", hash = "sha256:d1e395e57a1579629d2300f128861749783b5c5b574c41416c891291cd3f2432" },
+    { filename = "pgmdec-0.6.0-cp311-cp311-linux_x86_64.whl", hash = "sha256:e01789bdd413953c6b286abd7cd51e4516c29794f16b18de89edba19e9e31b66" },
+]
+
+[[package]]
+name = "pgmdec"
+version = "0.6.0"
+source = { path = "vendor/pgmdec-0.6.0-cp311-cp311-win_amd64.whl" }
+resolution-markers = [
+    "python_full_version < '3.12' and sys_platform == 'win32'",
+]
+wheels = [
+    { filename = "pgmdec-0.6.0-cp311-cp311-win_amd64.whl", hash = "sha256:d1e395e57a1579629d2300f128861749783b5c5b574c41416c891291cd3f2432" },
 ]
 
 [[package]]
@@ -722,7 +741,8 @@ source = { virtual = "." }
 dependencies = [
     { name = "fastapi" },
     { name = "httpx" },
-    { name = "pgmdec", marker = "python_full_version < '3.12' and sys_platform == 'win32'" },
+    { name = "pgmdec", version = "0.6.0", source = { path = "vendor/pgmdec-0.6.0-cp311-cp311-linux_x86_64.whl" }, marker = "python_full_version < '3.12' and sys_platform == 'linux'" },
+    { name = "pgmdec", version = "0.6.0", source = { path = "vendor/pgmdec-0.6.0-cp311-cp311-win_amd64.whl" }, marker = "python_full_version < '3.12' and sys_platform == 'win32'" },
     { name = "python-multipart" },
     { name = "unitypy" },
     { name = "uvicorn" },
@@ -738,7 +758,8 @@ dev = [
 requires-dist = [
     { name = "fastapi", specifier = ">=0.165.0" },
     { name = "httpx", specifier = ">=0.29.0" },
-    { name = "pgmdec", marker = "python_full_version == '3.11.*' and sys_platform == 'win32'", url = "https://github.com/wqhanginge/PGMMV_Decrypter/releases/download/v0.6.0/pgmdec-0.6.0-cp311-cp311-win_amd64.whl" },
+    { name = "pgmdec", marker = "python_full_version == '3.11.*' and sys_platform == 'linux'", path = "vendor/pgmdec-0.6.0-cp311-cp311-linux_x86_64.whl" },
+    { name = "pgmdec", marker = "python_full_version == '3.11.*' and sys_platform == 'win32'", path = "vendor/pgmdec-0.6.0-cp311-cp311-win_amd64.whl" },
     { name = "python-multipart", specifier = ">=0.0.34" },
     { name = "unitypy", specifier = ">=1.25.4" },
     { name = "uvicorn", specifier = ">=0.54.0" },

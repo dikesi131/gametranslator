@@ -8,7 +8,7 @@ Stack: FastAPI + SQLite backend · Vue 3 + Element Plus frontend · any OpenAI-c
 
 ## Quick Start
 
-```powershell
+```sh
 cd translator
 uv sync                              # Python deps (fastapi / uvicorn / httpx + dev tools)
 cd frontend
@@ -20,20 +20,22 @@ uv run python run.py                 # opens http://127.0.0.1:8765
 
 Dev mode (frontend hot reload):
 
-```powershell
+```sh
 uv run python run.py --reload --no-browser   # backend :8765
 cd frontend && npm run dev                   # frontend :5173 (/api proxied to 8765)
 ```
 
 Code-quality tools (dev dependency group, managed by uv):
 
-```powershell
+```sh
 uv run ruff check backend run.py    # lint
 uv run ruff format backend run.py   # format
 uv run ty check backend             # type check
 ```
 
 > Standalone-deployment note: the RPG Maker extraction script is vendored in this repo. Unity text extraction requires [AssetStudioMod](https://github.com/aelurum/AssetStudioMod) CLI — download it and set its path under **Settings → Engine Tools** (or place it in a workspace `tools/04-Unity/` folder).
+>
+> Cross-platform notes: `uv sync` installs the platform-specific `pgmdec` wheel bundled in `vendor/` (Linux x86_64 / Windows x64, CPython 3.11). Unity static extraction on Linux/macOS needs the official AssetStudioMod CLI (net10 build) plus the .NET 10 runtime. The BepInEx/XUnity AutoTranslator runtime route is Windows-only; on Linux use the static/font strategies or run the game under Proton.
 
 ## Workflow
 
@@ -110,9 +112,9 @@ translator/
   - PGMMV: per-file Twofish decryption of `Resources/{img,audio,movies}` (reuses engines.pgmmv.crypto); plaintext passed through
   - Unity: AssetStudioMod `-m export` of Texture2D/Sprite/AudioClip/VideoClip (**works for Mono and IL2CPP alike** — assets are backend-agnostic); audio→wav and images→png by default; cancelling kills the subprocess but keeps already-exported files
 
-```powershell
-uv run python scripts\media_extract.py <game_dir>                        # all categories → <game_dir>_media
-uv run python scripts\media_extract.py <game_dir> -o <out> --kinds cg,audio
+```sh
+uv run python scripts/media_extract.py <game_dir>                        # all categories → <game_dir>_media
+uv run python scripts/media_extract.py <game_dir> -o <out> --kinds cg,audio
 ```
 
 ## API Cheat Sheet
@@ -157,15 +159,15 @@ The frontend needs **zero changes**: the workbench operates generically on kind/
 
 ## Tests
 
-The test suite is internal tooling and **not distributed with this repository** (see `tests/` in `.gitignore`). For reference, it covers:
+The suite lives in `tests/` and runs as standalone scripts (no pytest): `uv run python tests/test_e2e.py`. Each API test spins up an isolated backend + mock LLM, so no real API key is needed. Real-game smokes are opt-in via `GT_TEST_*` environment variables (see `tests/README.md`) and self-skip when unset. Coverage:
 
 - **12-step E2E** (spins up an isolated backend instance + mock LLM; no real API key needed): settings connectivity → project creation/engine detection → extract → filter → human translation → glossary → batch MT (concurrent) → stats/CSV → inject → per-item content verification (command-chain expansion, index shifts, compact format) → patch read-back → TM hits
-- **Per-engine integration**: PGMMV decrypt/inject/letterLayout; Unity AutoTranslator cache format / equal-length patch / font replacement full chain; Tyrano asar IO / repack; asset extraction across three engines (real-game smoke tests auto-skip when the games are absent)
+- **Per-engine integration**: PGMMV decrypt/inject/letterLayout; Unity AutoTranslator cache format / equal-length patch / font replacement full chain; Tyrano asar IO / repack; asset extraction across three engines (real-game smoke tests auto-skip when the env vars are unset)
 - **API**: directory browsing, MTool export, glossary batch import with conflict arbitration, settings persistence, media-extraction background jobs
 
 ## Dependency Management (uv)
 
-```powershell
+```sh
 uv sync --all-groups                     # install/update all deps (incl. dev group)
 uv add <pkg>                             # add a dependency (don’t hand-edit pyproject deps)
 uv add --group dev <pkg>                 # add a dev tool
@@ -181,6 +183,7 @@ uv run <cmd>                             # run any command inside .venv, no acti
 - Asset extraction: first Unity export of a large game takes minutes and disk space (DAINSLAVE-class videos ≈ 2.7 GB; cached CG extraction < 5 s in practice); jobs run in background threads and are cancellable; Sprite and Texture2D overlap in atlases (filtering can be added later); job state lives in memory — a backend restart loses in-flight jobs (produced files remain)
 - If a batch MT response count mismatches the input, the whole batch is marked failed (reduce batch_size or retry in UI)
 - Single-user local tool: no auth, listens on 127.0.0.1 only
+- Cross-platform: PGMMV encrypted resources require the x86_64 wheel in `vendor/` (CPython 3.11); other architectures must build `pgmdec` from source. Unity AutoTranslator runtime patching remains Windows-only.
 
 ## License
 

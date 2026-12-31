@@ -6,7 +6,7 @@ requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.165.0",
     "httpx>=0.29.0",
-    "pgmdec ; python_full_version == '3.11.*' and sys_platform == 'win32'",
+    "pgmdec ; python_full_version == '3.11.*' and (sys_platform == 'win32' or sys_platform == 'linux')",
     "python-multipart>=0.0.34",
     "unitypy>=1.25.4",
     "uvicorn>=0.54.0",
@@ -23,7 +23,11 @@ dev = [
 link-mode = "copy"
 
 [tool.uv.sources]
-pgmdec = { url = "https://github.com/wqhanginge/PGMMV_Decrypter/releases/download/v0.6.0/pgmdec-0.6.0-cp311-cp311-win_amd64.whl" }
+# 上游只发布各平台预编译轮子；轮子已纳入 vendor/（共约 77 KB），避免 GitHub 下载超时
+pgmdec = [
+    { path = "vendor/pgmdec-0.6.0-cp311-cp311-win_amd64.whl", marker = "sys_platform == 'win32'" },
+    { path = "vendor/pgmdec-0.6.0-cp311-cp311-linux_x86_64.whl", marker = "sys_platform == 'linux'" },
+]
 
 [tool.ruff]
 line-length = 100

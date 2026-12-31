@@ -23,8 +23,9 @@ except ImportError:  # pragma: no cover
 
 INSTALL_HINT = (
     "缺少 PGMMV 解密组件 pgmdec（该游戏资源已加密）。请在 translator 目录执行：\n"
-    '  uv add "pgmdec @ https://github.com/wqhanginge/PGMMV_Decrypter/releases/'
-    'download/v0.6.0/pgmdec-0.6.0-cp311-cp311-win_amd64.whl"'
+    "  uv sync --all-groups   # 自动安装当前平台（Windows/Linux x86_64）的预编译轮子\n"
+    "若仍缺失：确认 Python 为 3.11（见 .python-version），或从源码安装：\n"
+    "  uv pip install git+https://github.com/wqhanginge/PGMMV_Decrypter.git"
 )
 
 

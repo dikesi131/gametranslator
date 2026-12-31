@@ -60,13 +60,24 @@ def find_assetstudio_cli(settings=None, override=None):
     )
     if p and Path(p).is_file():
         return Path(p)
-    cands = sorted((ROOT / "tools" / "04-Unity").glob("AssetStudioMod_*/CLI/AssetStudioModCLI.exe"))
+    base = ROOT / "tools" / "04-Unity"
+    cands = []
+    for pattern in ("AssetStudioMod*/CLI/AssetStudioModCLI*", "AssetStudioMod*/AssetStudioModCLI*"):
+        for p in base.glob(pattern):
+            if not p.is_file() or p.suffix.lower() in (".json", ".dll", ".pdb", ".config", ".so"):
+                continue
+            # 平台上混放时只选当前系统可执行的文件（Windows: .exe；Linux/macOS: 无扩展名）
+            if os.name == "nt" and p.suffix.lower() != ".exe":
+                continue
+            if os.name != "nt" and p.suffix.lower() == ".exe":
+                continue
+            cands.append(p)
     if cands:
-        return cands[-1]
+        return sorted(cands)[-1]
     raise RuntimeError(
-        "未找到 AssetStudioMod CLI：请在 设置→引擎工具 填写 AssetStudioModCLI.exe 完整路径，"
-        "或下载解压到工作区 tools/04-Unity/ 目录"
-        "（https://github.com/aelurum/AssetStudioMod ，取 CLI 版）"
+        "未找到 AssetStudioMod CLI：请在 设置→引擎工具 填写本机 AssetStudioModCLI 可执行文件路径，"
+        "或下载对应平台的 CLI 解压到工作区 tools/04-Unity/ 目录"
+        "（https://github.com/aelurum/AssetStudioMod ，取 CLI 版；Linux/macOS 需 .NET 10 Runtime）"
     )
 
 

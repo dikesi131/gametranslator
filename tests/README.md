@@ -1,0 +1,52 @@
+# tests — 跨平台回归测试
+
+不使用 pytest。每个文件都是独立脚本，直接运行：
+
+```sh
+cd translator
+uv run python tests/test_e2e.py
+```
+
+每个 API 测试都会通过 `tests/_server.py` 在空闲端口拉起一个隔离后端
+（临时 SQLite + 临时 `config.json`），并使用本地 mock LLM；**不需要真实 API key，
+也不会触碰 `data/translator.db` 或 `config.json`**。
+
+## 测试文件
+
+| 文件 | 覆盖内容 |
+|---|---|
+| `test_e2e.py` | 设置 → 建项目 → 提取 → 人工翻译 → 术语表 → 机翻 → 导出 → 回填 → 补丁回读 → TM |
+| `test_new_features.py` | 目录浏览、MTool 导出、术语表批量导入与冲突裁决 |
+| `test_settings_persistence.py` | `config.json` 双写/恢复、机翻跳过分类 |
+| `test_pgmmv.py` | PGMMV 识别、明文提取/回填、letterLayout、补丁回读 |
+| `test_tyrano.py` | asar 读写、散目录/asar 游戏提取与回填 |
+| `test_unity.py` | AutoTranslator 缓存、识别/启发式、等长补丁、真实游戏注入 |
+| `test_media.py` | RMMV 加解密、PGMMV 明文透传、真实游戏 CG 导出 |
+| `test_media_api.py` | 资源提取后台任务 API |
+
+## 环境变量
+
+真实游戏路径只在本机 shell 中提供，**不要写进仓库**。未设置时对应测试自动跳过。
+
+| 变量 | 用途 |
+|---|---|
+| `GT_TEST_ROOT` | 合成夹具根目录（默认 `tempfile.gettempdir()/gt-test-fixtures`） |
+| `GT_TEST_UNITY_GAME` | Unity Mono 游戏根目录（真实提取/注入测试） |
+| `GT_TEST_PGMMV_GAME` | 加密的 PGMMV 游戏根目录 |
+| `GT_TEST_TYRANO_GAME` | asar 版 Tyrano 游戏根目录 |
+| `GT_TEST_FONT` | 字体替换测试用的 TTF/TTC 路径 |
+
+示例（路径按本机实际情况替换，仅当前 shell 生效）：
+
+```sh
+export GT_TEST_UNITY_GAME=/path/to/unity-game
+export GT_TEST_FONT=/path/to/font.ttf
+uv run python tests/test_unity.py
+```
+
+## 约定
+
+- 测试产物写在系统临时目录；`data/` 下的 Unity dump 缓存已被 gitignore
+- 不要提交真实游戏路径、API key、截图或游戏文件
+- `test_*_GAME` 指向的游戏目录只读；回填测试一律使用 `patch` 模式输出到临时目录
+- 新增测试优先复用 `_server.py` 的隔离实例与 mock LLM
