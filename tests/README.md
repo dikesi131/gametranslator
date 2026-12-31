@@ -25,6 +25,7 @@ uv run python tests/test_e2e.py
 | `test_il2cpp.py` | IL2CPP DummyDll 编排（Il2CppDumper 两种参数风格）、缓存复用与错误提示 |
 | `test_cheat.py` | Cheat UI 状态/安装/预览/强制升级/内置增强版/卸载隔离（MV/MZ，临时合成游戏） |
 | `test_cheat_save.py` | MV/MZ 存档编解码（LZString/zlib）、读取/编辑/校验/备份/恢复 |
+| `test_cheat_numeric.py` | Unity ES3/JSON 数值扫描与定点替换、Proton LocalLow 发现、读取/修改/自动备份/恢复 API |
 | `test_cheat_enhancements.py` | 增强版资产/导航/MDI 图标检查 + Node 运行 `tests/js/cheat_enhancements.test.mjs`（回想事件扫描/条件与批量满足/解锁状态、存档备份、数值锁定、数据库/原始 JSON） |
 | `test_media.py` | RMMV 加解密、PGMMV 明文透传、真实游戏 CG 导出 |
 | `test_media_api.py` | 资源提取后台任务 API |

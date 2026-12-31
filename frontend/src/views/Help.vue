@@ -263,9 +263,14 @@
         <li><b>存档编辑（translator）</b>：选择 <code>file*.rpgsave</code>（MV）或 <code>file*.rmmzsave</code>（MZ），修改金钱、道具、武器、防具、开关、变量。
           物品/开关/变量名称读取自游戏 <code>data/*.json</code>。每次保存前自动备份到 <code>save/_translator_backups/</code>，
           支持从备份恢复（恢复前会再次备份当前存档）。</li>
+        <li><b>Unity 离线数值编辑</b>：Unity 项目的「作弊」按钮打开「存档数值编辑」页签；根据 <code>*_Data/app.info</code>
+          扫描 Proton <code>compatdata</code> 的 <code>AppData/LocalLow/&lt;公司&gt;/&lt;产品&gt;</code> 与原生 Unity 目录中的
+          <code>*.es3</code>（Easy Save 3 明文存档）。列出可编辑的 int/float 数值路径并定点替换，保留原文件格式；
+          写前自动备份到存档同目录 <code>_translator_backups/</code>，支持恢复并自动创建安全备份。
+          当前仅支持 <code>.es3</code> 数值字段；ForestWorld 等带校验/嵌套 JSON 的文件与 Windows 注册表 PlayerPrefs 暂不支持。</li>
       </ul>
       <el-alert type="warning" :closable="false" style="margin-top: 8px"
-                title="编辑存档前请关闭游戏；原始 JSON 编辑不做字段校验可能破坏游戏逻辑；仅支持 RPG Maker MV/MZ 本地单人游戏，离线存档编辑不修改角色/地图/自定义加密存档格式。" />
+                title="编辑存档前请关闭游戏；原始 JSON 编辑不做字段校验可能破坏游戏逻辑；Cheat UI/回想/数据库编辑仅支持 RPG Maker MV/MZ，Unity 离线数值编辑仅支持 .es3 明文数值字段。" />
     </el-card>
 
     <!-- 7 FAQ -->

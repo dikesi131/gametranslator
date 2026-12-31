@@ -8,7 +8,7 @@
     @open="loadAll"
   >
     <el-tabs v-model="activeTab">
-      <el-tab-pane label="作弊面板（Cheat UI 增强版）" name="cheatui">
+      <el-tab-pane v-if="supportsCheatUi" label="作弊面板（Cheat UI 增强版）" name="cheatui">
         <div v-loading="statusLoading">
           <div class="muted small" style="margin-bottom: 8px">
             Translator Cheat UI 基于 MIT 许可的 Cheat UI v1.14.1，单面板统一安装（Ctrl+C 开关，右上角半透明）；
@@ -119,7 +119,7 @@
         </div>
       </el-tab-pane>
 
-      <el-tab-pane label="存档编辑" name="saves">
+      <el-tab-pane v-if="supportsCheatUi" label="存档编辑" name="saves">
         <el-alert type="warning" :closable="false" style="margin-bottom: 10px"
                   title="编辑前请先关闭游戏。修改会直接写入存档原文件；保存前会自动备份原存档到 save/_translator_backups/。" />
 
@@ -229,6 +229,72 @@
           </div>
         </div>
       </el-tab-pane>
+
+      <el-tab-pane v-if="supportsNumeric" label="存档数值编辑" name="numeric">
+        <el-alert type="warning" :closable="false" style="margin-bottom: 10px"
+                  title="仅支持 Unity Easy Save 3 (.es3) 明文数值字段；编辑前请关闭游戏。保存前会自动备份原文件到存档同目录的 _translator_backups/。" />
+
+        <div class="save-toolbar">
+          <el-select v-model="selectedNumericId" placeholder="选择 Unity 存档" style="width: 460px"
+                     :disabled="numericSavesLoading || !numericSaves.length" @change="loadNumericDetail">
+            <el-option v-for="s in numericSaves" :key="s.id" :value="s.id"
+                       :label="numericSaveOptionLabel(s)" />
+          </el-select>
+          <el-button size="small" :loading="numericSavesLoading" @click="refreshNumericSaves">刷新存档</el-button>
+          <span class="muted small path">{{ numericRootHint }}</span>
+        </div>
+
+        <el-alert v-if="!numericSavesLoading && !numericSaves.length" type="info" :closable="false"
+                  title="未发现 Unity .es3 存档（已扫描 Proton LocalLow / 原生 Unity 目录；ForestWorld 与 Windows 注册表 PlayerPrefs 暂不支持）" />
+
+        <div v-if="numericDetail" v-loading="numericLoading">
+          <div class="muted small" style="margin: 6px 0 10px">
+            {{ numericDetail.rel_path }} · {{ fmtSize(numericDetail.size) }}
+            · 修改时间 {{ fmtTime(numericDetail.mtime) }}
+            · 格式 {{ numericDetail.format }}
+            · 数值字段 {{ numericDetail.field_count }}
+          </div>
+
+          <el-input v-model="numericSearch" size="small" clearable
+                    placeholder="按数值路径过滤" style="width: 320px; margin-bottom: 8px" />
+
+          <el-table :data="filteredNumericFields" size="small" border max-height="420">
+            <el-table-column prop="path" label="数值路径" min-width="320" />
+            <el-table-column label="类型" width="90">
+              <template #default="{ row }">
+                <el-tag size="small" :type="row.value_type === 'float' ? 'warning' : 'info'">
+                  {{ row.value_type }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="当前值" width="130">
+              <template #default="{ row }">{{ row.value }}</template>
+            </el-table-column>
+            <el-table-column label="修改为" width="190">
+              <template #default="{ row }">
+                <el-input v-model="numericEdits[row.path]" size="small" placeholder="输入数字" />
+              </template>
+            </el-table-column>
+          </el-table>
+
+          <div class="save-actions">
+            <el-button type="primary" :loading="numericBusy" :disabled="!numericChangedCount"
+                       @click="saveNumericChanges">保存数值修改</el-button>
+            <span class="muted small">已修改 {{ numericChangedCount }} 项</span>
+            <el-select v-model="numericRestoreBackup" placeholder="选择备份" size="small"
+                       style="width: 320px" :disabled="!numericDetail.backups?.length">
+              <el-option v-for="b in numericDetail.backups" :key="b" :value="b" :label="b" />
+            </el-select>
+            <el-button size="small" type="warning" plain :loading="numericBusy"
+                       :disabled="!numericDetail.backups?.length" @click="restoreNumericBackup">
+              恢复备份
+            </el-button>
+          </div>
+          <div v-if="numericDetail.backups?.length" class="muted small" style="margin-top: 6px">
+            已有 {{ numericDetail.backups.length }} 个备份（保存在存档同目录 _translator_backups/）
+          </div>
+        </div>
+      </el-tab-pane>
     </el-tabs>
 
     <template #footer>
@@ -247,6 +313,9 @@ const props = defineProps({
   project: { type: Object, default: null },
 })
 const emit = defineEmits(['update:modelValue'])
+
+const supportsCheatUi = computed(() => String(props.project?.engine || '').startsWith('rpgmaker'))
+const supportsNumeric = computed(() => String(props.project?.engine || '').startsWith('unity'))
 
 const activeTab = ref('cheatui')
 const status = ref(null)
@@ -267,6 +336,17 @@ const invTab = ref('items')
 const flagTab = ref('switches')
 const switchFilter = ref('')
 const varFilter = ref('')
+
+const numericSaves = ref([])
+const numericRoots = ref([])
+const numericSavesLoading = ref(false)
+const selectedNumericId = ref('')
+const numericDetail = ref(null)
+const numericLoading = ref(false)
+const numericBusy = ref(false)
+const numericSearch = ref('')
+const numericRestoreBackup = ref('')
+const numericEdits = reactive({})
 
 const invTabs = [
   { key: 'items', label: '道具' },
@@ -319,7 +399,9 @@ function close() {
 async function loadAll() {
   if (!props.project?.id) return
   cheatLog.value = ''
-  await Promise.all([loadStatus(), refreshSaves()])
+  activeTab.value = supportsCheatUi.value ? 'cheatui' : 'numeric'
+  if (supportsCheatUi.value) await Promise.all([loadStatus(), refreshSaves()])
+  if (supportsNumeric.value) await refreshNumericSaves()
 }
 
 // ---------- Cheat UI ----------
@@ -573,8 +655,170 @@ async function restoreFromBackup() {
   }
 }
 
+// ---------- Unity ES3 数值编辑 ----------
+
+const filteredNumericFields = computed(() => {
+  const q = numericSearch.value.trim().toLowerCase()
+  const fields = numericDetail.value?.fields || []
+  if (!q) return fields
+  return fields.filter((row) => String(row.path).toLowerCase().includes(q))
+})
+
+const numericRootHint = computed(
+  () => numericDetail.value?.directory || numericRoots.value[0] || '')
+
+function parseNumericField(field, raw) {
+  const text = String(raw ?? '').trim()
+  if (!text) return { ok: false, error: '请输入数字' }
+  if (field.value_type === 'int') {
+    if (!/^-?\d+$/.test(text)) return { ok: false, error: '必须是整数' }
+    const num = Number(text)
+    if (!Number.isSafeInteger(num)) return { ok: false, error: '整数超出安全范围' }
+    return { ok: true, value: num }
+  }
+  if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)) {
+    return { ok: false, error: '必须是数字' }
+  }
+  const num = Number(text)
+  if (!Number.isFinite(num)) return { ok: false, error: '必须是有限数字' }
+  return { ok: true, value: num }
+}
+
+const numericChangedCount = computed(() => {
+  const fields = numericDetail.value?.fields || []
+  let count = 0
+  for (const field of fields) {
+    const raw = String(numericEdits[field.path] ?? '').trim()
+    if (!raw) {
+      count++
+      continue
+    }
+    if (raw === String(field.value)) continue
+    const parsed = parseNumericField(field, raw)
+    if (!parsed.ok || parsed.value !== field.value) count++
+  }
+  return count
+})
+
+function clearNumericEdits() {
+  for (const key of Object.keys(numericEdits)) delete numericEdits[key]
+}
+
+function applyNumericDetail(detail) {
+  numericDetail.value = detail
+  clearNumericEdits()
+  for (const field of detail?.fields || []) {
+    numericEdits[field.path] = String(field.value)
+  }
+  numericRestoreBackup.value = detail?.backups?.[0] || ''
+}
+
+function numericSaveOptionLabel(s) {
+  const parts = [s.rel_path || s.file, fmtSize(s.size || 0), fmtTime(s.mtime)]
+  if (s.error) parts.push('读取失败')
+  else if (s.field_count !== undefined) parts.push(`${s.field_count} 个数值`)
+  return parts.join(' · ')
+}
+
+async function refreshNumericSaves() {
+  if (!props.project?.id) return
+  numericSavesLoading.value = true
+  try {
+    const r = await api.get(`/api/projects/${props.project.id}/cheat/numeric/saves`)
+    numericSaves.value = r.saves || []
+    numericRoots.value = r.roots || []
+    if (!numericSaves.value.some((s) => s.id === selectedNumericId.value)) {
+      selectedNumericId.value = numericSaves.value.length ? numericSaves.value[0].id : ''
+    }
+    if (selectedNumericId.value) await loadNumericDetail()
+    else {
+      numericDetail.value = null
+      numericRestoreBackup.value = ''
+      clearNumericEdits()
+    }
+  } catch { /* 已提示 */ } finally {
+    numericSavesLoading.value = false
+  }
+}
+
+async function loadNumericDetail() {
+  if (!props.project?.id || !selectedNumericId.value) return
+  numericLoading.value = true
+  try {
+    const detail = await api.get(
+      `/api/projects/${props.project.id}/cheat/numeric/saves/${selectedNumericId.value}`)
+    applyNumericDetail(detail)
+  } catch {
+    numericDetail.value = null
+  } finally {
+    numericLoading.value = false
+  }
+}
+
+async function saveNumericChanges() {
+  const fields = numericDetail.value?.fields || []
+  const updates = {}
+  for (const field of fields) {
+    const raw = String(numericEdits[field.path] ?? '').trim()
+    if (raw === String(field.value)) continue
+    const parsed = parseNumericField(field, raw)
+    if (!parsed.ok) {
+      ElMessage.warning(`${field.path}: ${parsed.error}`)
+      return
+    }
+    if (parsed.value !== field.value) updates[field.path] = parsed.value
+  }
+  if (!Object.keys(updates).length) return ElMessage.info('没有修改')
+  try {
+    await ElMessageBox.confirm(
+      `将修改 ${Object.keys(updates).length} 个数值字段，并在写入前自动备份原存档。请确认游戏已关闭。`,
+      '保存数值修改',
+      { type: 'warning' },
+    )
+  } catch {
+    return
+  }
+  numericBusy.value = true
+  try {
+    const r = await api.put(
+      `/api/projects/${props.project.id}/cheat/numeric/saves/${selectedNumericId.value}`,
+      { updates })
+    ElMessage.success(`数值已保存${r.backup ? `，备份: ${r.backup}` : ''}`)
+    applyNumericDetail(r)
+    await refreshNumericSaves()
+  } catch { /* 已提示 */ } finally {
+    numericBusy.value = false
+  }
+}
+
+async function restoreNumericBackup() {
+  if (!numericRestoreBackup.value) return ElMessage.warning('请选择要恢复的备份')
+  try {
+    await ElMessageBox.confirm(
+      `将用备份 ${numericRestoreBackup.value} 覆盖当前存档（当前文件也会先自动备份）。确定继续？`,
+      '恢复存档备份',
+      { type: 'warning' },
+    )
+  } catch {
+    return
+  }
+  numericBusy.value = true
+  try {
+    const r = await api.post(
+      `/api/projects/${props.project.id}/cheat/numeric/saves/${selectedNumericId.value}/restore`,
+      { backup: numericRestoreBackup.value })
+    ElMessage.success(`已恢复备份 ${r.restored_from}`)
+    applyNumericDetail(r)
+    await refreshNumericSaves()
+  } catch { /* 已提示 */ } finally {
+    numericBusy.value = false
+  }
+}
+
 watch(() => props.modelValue, (open) => {
-  if (open && props.project?.id) activeTab.value = 'cheatui'
+  if (open && props.project?.id) {
+    activeTab.value = supportsCheatUi.value ? 'cheatui' : 'numeric'
+  }
 })
 </script>
 

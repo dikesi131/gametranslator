@@ -132,7 +132,8 @@ translator/
   - 托管：检测已安装状态（未安装 / 上游 Cheat UI / Translator 增强版）、文件一致性与更新提示；通过 `install_rpgmaker_tools.py` 的 `install-cheat` / `uninstall-cheat` 安装、升级、卸载，支持 dry-run；升级/修复时可 `--force` 并保留 `cheat.bak-telegames/` 备份，卸载只移除 Cheat UI 不影响 Hendrix/CSV/plugins.js
   - 存档编辑：支持 MV `.rpgsave`（LZString Base64）与 MZ `.rmmzsave`（pako zlib + Node UTF-8 落盘格式，并兼容原始 zlib），可修改**金钱、道具、武器、防具、开关、变量**；物品/开关/变量名称从游戏 `data/*.json` 读取
   - 写入前自动备份到 `save/_translator_backups/`，临时文件原子替换；支持选择备份恢复（恢复前也会先备份当前存档）；只列出 `file*.rpgsave/.rmmzsave`，不修改 `config`/`global` 存档
-  - 限制：仅 RPG Maker MV/MZ；存档编辑不支持角色/地图/自定义加密格式；编辑存档前需关闭游戏；原始 JSON 编辑不做字段级校验，可能破坏游戏逻辑
+  - **Unity 离线存档数值编辑（unity-mono / unity-il2cpp）**：读取 `*_Data/app.info` 的公司/产品名，扫描 Proton `compatdata/*/pfx/.../AppData/LocalLow/<公司>/<产品>/` 与原生 Unity 用户目录中的 `*.es3`；支持严格 JSON 与 Easy Save 3 非标准内联类型（`"__type" : "float"40` 等）的数值字段读取/定点替换，保留原文件缩进、换行和类型；只允许修改 int/float 数值节点，写前自动备份到存档同目录 `_translator_backups/`，支持恢复并先创建安全备份；不重新序列化整个文件，因此不会改动字符串/布尔/未知结构
+  - 限制：Cheat UI 增强版与上述 RPG Maker 存档编辑器仅支持 RPG Maker MV/MZ；Unity 数值编辑当前仅支持 `.es3` 明文数值，ForestWorld 等带校验/嵌套 JSON 字符串的文件与 Windows 注册表 PlayerPrefs 暂不支持；编辑存档前需关闭游戏；原始 JSON 编辑不做字段级校验，可能破坏游戏逻辑
 - **资源一键提取（CG/音频/视频）**：`backend/media/` 核心库，两种入口共用同一实现，自动识别引擎：
   - **工作台**：项目行「资源」按钮 → 勾选类别/输出目录（Unity 项目另可选音频/图片转码格式）→ 后台任务 + 实时进度条 + 可取消（`/media/extract|status|stop`）→ 完成通知带分类汇总
   - **CLI**：`scripts/media_extract.py`，适合批处理/无 UI 场景
