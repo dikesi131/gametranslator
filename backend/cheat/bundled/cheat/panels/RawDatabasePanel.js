@@ -1,20 +1,23 @@
 import { getFeatureRuntime } from "../js/runtime/FeatureRuntime.js";
+import { L } from "../js/runtime/I18n.js";
 
-const RAW_TABLES = [
-  { value: "actor", label: "角色 Actors" },
-  { value: "class", label: "职业 Classes" },
-  { value: "skill", label: "技能 Skills" },
-  { value: "item", label: "道具 Items" },
-  { value: "weapon", label: "武器 Weapons" },
-  { value: "armor", label: "防具 Armors" },
-  { value: "enemy", label: "敌人 Enemies" },
-  { value: "troop", label: "敌群 Troops" },
-  { value: "state", label: "状态 States" },
-  { value: "animation", label: "动画 Animations" },
-  { value: "tileset", label: "图块 Tilesets" },
-  { value: "commonEvent", label: "公共事件 CommonEvents" },
-  { value: "system", label: "系统 System（单对象）" },
-];
+function getRawTables() {
+  return [
+    { value: "actor", label: L("角色 Actors") },
+    { value: "class", label: L("职业 Classes") },
+    { value: "skill", label: L("技能 Skills") },
+    { value: "item", label: L("道具 Items") },
+    { value: "weapon", label: L("武器 Weapons") },
+    { value: "armor", label: L("防具 Armors") },
+    { value: "enemy", label: L("敌人 Enemies") },
+    { value: "troop", label: L("敌群 Troops") },
+    { value: "state", label: L("状态 States") },
+    { value: "animation", label: L("动画 Animations") },
+    { value: "tileset", label: L("图块 Tilesets") },
+    { value: "commonEvent", label: L("公共事件 CommonEvents") },
+    { value: "system", label: L("系统 System（单对象）") },
+  ];
+}
 
 export default {
   name: "RawDatabasePanel",
@@ -23,19 +26,19 @@ export default {
   template: `
 <v-card flat class="ma-0 pa-0">
   <div class="cheat-panel__head">
-    <div class="cheat-panel__title">原始 JSON 编辑器</div>
+    <div class="cheat-panel__title">{{ L("原始 JSON 编辑器") }}</div>
     <div class="cheat-inline">
-      <v-btn small text @click="refresh">刷新</v-btn>
+      <v-btn small text @click="refresh">{{ L("刷新") }}</v-btn>
     </div>
   </div>
   <p class="caption cheat-muted">
-    对数据库单条记录执行完整原始 JSON 编辑（包含插件自定义字段），不做字段级业务校验，应用前请确认变更摘要。
-    只修改运行时覆盖并随存档保存，不直接修改游戏 data/*.json 文件；可随时重置为原始值。
+    {{ L("对数据库单条记录执行完整原始 JSON 编辑（包含插件自定义字段），不做字段级业务校验，应用前请确认变更摘要。") }}
+    {{ L("只修改运行时覆盖并随存档保存，不直接修改游戏 data/*.json 文件；可随时重置为原始值。") }}
   </p>
 
   <div class="reco-toolbar">
-    <v-select v-model="kind" :items="tableOptions" item-text="label" item-value="value" label="数据表" dense outlined hide-details class="reco-search" @change="onKindChange" @keydown.stop/>
-    <v-text-field v-model="search" label="搜索名称 / ID" dense outlined hide-details clearable class="reco-search" @keydown.stop/>
+    <v-select v-model="kind" :items="tableOptions" item-text="label" item-value="value" :label="L('数据表')" dense outlined hide-details class="reco-search" @change="onKindChange" @keydown.stop/>
+    <v-text-field v-model="search" :label="L('搜索名称 / ID')" dense outlined hide-details clearable class="reco-search" @keydown.stop/>
   </div>
 
   <div class="reco-layout">
@@ -49,17 +52,17 @@ export default {
         :class="{ 'is-selected': row.id === selectedId }"
         @click="selectRecord(row)">
         <span class="reco-event-name">#{{ row.id }} {{ row.name }}</span>
-        <span v-if="row.edited" class="reco-badge">已修改</span>
+        <span v-if="row.edited" class="reco-badge">{{ L("已修改") }}</span>
       </button>
-      <div v-if="!filteredRows.length" class="caption cheat-muted">没有可编辑记录。</div>
+      <div v-if="!filteredRows.length" class="caption cheat-muted">{{ L("没有可编辑记录。") }}</div>
     </aside>
 
     <main class="reco-detail">
-      <div v-if="!selectedId && selectedId !== 0" class="caption cheat-muted">从左侧选择一条记录。</div>
+      <div v-if="!selectedId && selectedId !== 0" class="caption cheat-muted">{{ L("从左侧选择一条记录。") }}</div>
       <div v-else>
         <div class="cheat-section__title">
           {{ tableLabel }} #{{ selectedId }} · {{ recordName }}
-          <span v-if="edited" class="reco-chip">原始覆盖已修改</span>
+          <span v-if="edited" class="reco-chip">{{ L("原始覆盖已修改") }}</span>
         </div>
         <textarea
           v-model="jsonText"
@@ -68,19 +71,19 @@ export default {
           wrap="off"
           @keydown.stop></textarea>
         <div class="reco-actions">
-          <v-btn small color="primary" :loading="busy" @click="applyChanges">应用原始 JSON</v-btn>
-          <v-btn small :loading="busy" @click="reloadRecord">放弃草稿</v-btn>
+          <v-btn small color="primary" :loading="busy" @click="applyChanges">{{ L("应用原始 JSON") }}</v-btn>
+          <v-btn small :loading="busy" @click="reloadRecord">{{ L("放弃草稿") }}</v-btn>
           <v-btn small color="warning" text :loading="busy" :disabled="!edited" @click="resetRecord">
-            重置为原始值
+            {{ L("重置为原始值") }}
           </v-btn>
-          <v-btn small text @click="formatJson">格式化</v-btn>
-          <v-btn small text @click="copyJson">复制</v-btn>
-          <v-btn small text @click="exportJson">导出文件</v-btn>
-          <v-btn small text @click="pickFile">导入文件</v-btn>
+          <v-btn small text @click="formatJson">{{ L("格式化") }}</v-btn>
+          <v-btn small text @click="copyJson">{{ L("复制") }}</v-btn>
+          <v-btn small text @click="exportJson">{{ L("导出文件") }}</v-btn>
+          <v-btn small text @click="pickFile">{{ L("导入文件") }}</v-btn>
           <input ref="fileInput" type="file" accept=".json,application/json" style="display:none" @change="importFile"/>
         </div>
         <p class="caption cheat-muted">
-          快捷提示：应用前会比较 JSON 并可查看变更字段；重置只恢复本记录在此会话/存档中通过原始编辑器产生的覆盖。
+          {{ L("快捷提示：应用前会比较 JSON 并可查看变更字段；重置只恢复本记录在此会话/存档中通过原始编辑器产生的覆盖。") }}
         </p>
       </div>
     </main>
@@ -92,7 +95,7 @@ export default {
 
   data() {
     return {
-      tableOptions: RAW_TABLES,
+      tableOptions: getRawTables(),
       kind: "item",
       rows: [],
       search: "",
@@ -109,7 +112,7 @@ export default {
 
   computed: {
     tableLabel() {
-      const row = RAW_TABLES.find((t) => t.value === this.kind);
+      const row = getRawTables().find((t) => t.value === this.kind);
       return row ? row.label : this.kind;
     },
     filteredRows() {
@@ -127,6 +130,7 @@ export default {
   },
 
   methods: {
+    L,
     runtime() {
       return this.cheatRuntime || getFeatureRuntime();
     },
@@ -190,9 +194,9 @@ export default {
     formatJson() {
       try {
         this.jsonText = JSON.stringify(JSON.parse(this.jsonText), null, 2);
-        this.setLog("已格式化。", false);
+        this.setLog(L("已格式化。"), false);
       } catch (error) {
-        this.setLog("JSON 解析失败: " + error.message, true);
+        this.setLog(L("JSON 解析失败: {message}", { message: error.message }), true);
       }
     },
     changeSummary(next) {
@@ -216,21 +220,21 @@ export default {
       try {
         parsed = JSON.parse(this.jsonText);
       } catch (error) {
-        this.setLog("JSON 解析失败: " + error.message, true);
+        this.setLog(L("JSON 解析失败: {message}", { message: error.message }), true);
         return;
       }
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-        this.setLog("记录必须是 JSON 对象（不能是数组或 null）。", true);
+        this.setLog(L("记录必须是 JSON 对象（不能是数组或 null）。"), true);
         return;
       }
       const changed = this.changeSummary(parsed);
       if (!changed.length) {
-        this.setLog("没有修改。", false);
+        this.setLog(L("没有修改。"), false);
         return;
       }
       if (
         !window.confirm(
-          `原始 JSON 编辑不做字段级校验，可能破坏游戏逻辑。\n变更字段：${changed.join(", ")}\n确定应用？`,
+          L("原始 JSON 编辑不做字段级校验，可能破坏游戏逻辑。\n变更字段：{fields}\n确定应用？", { fields: changed.join(", ") }),
         )
       ) {
         return;
@@ -238,7 +242,7 @@ export default {
       this.busy = true;
       try {
         rt.database.applyRaw(this.kind, this.selectedId, parsed);
-        this.setLog(`已应用原始 JSON 覆盖（${changed.length} 个字段: ${changed.slice(0, 8).join(", ")}）。`, false);
+        this.setLog(L("已应用原始 JSON 覆盖（{count} 个字段: {fields}）。", { count: changed.length, fields: changed.slice(0, 8).join(", ") }), false);
         this.refresh();
       } catch (error) {
         this.setLog(error && error.message ? error.message : String(error), true);
@@ -249,11 +253,11 @@ export default {
     resetRecord() {
       const rt = this.runtime();
       if (!rt || !rt.database || this.selectedId === null) return;
-      if (!window.confirm("重置该记录的原始 JSON 覆盖为原始值？")) return;
+      if (!window.confirm(L("重置该记录的原始 JSON 覆盖为原始值？"))) return;
       this.busy = true;
       try {
         rt.database.resetRaw(this.kind, this.selectedId);
-        this.setLog("已重置原始 JSON 覆盖。", false);
+        this.setLog(L("已重置原始 JSON 覆盖。"), false);
         this.refresh();
       } catch (error) {
         this.setLog(error && error.message ? error.message : String(error), true);
@@ -265,12 +269,12 @@ export default {
       try {
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(this.jsonText);
-          this.setLog("已复制到剪贴板。", false);
+          this.setLog(L("已复制到剪贴板。"), false);
         } else {
-          this.setLog("当前环境不支持剪贴板 API。", true);
+          this.setLog(L("当前环境不支持剪贴板 API。"), true);
         }
       } catch (error) {
-        this.setLog("复制失败: " + error.message, true);
+        this.setLog(L("复制失败: {message}", { message: error.message }), true);
       }
     },
     exportJson() {
@@ -285,7 +289,7 @@ export default {
         document.body.removeChild(a);
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       } catch (error) {
-        this.setLog("导出失败: " + error.message, true);
+        this.setLog(L("导出失败: {message}", { message: error.message }), true);
       }
     },
     pickFile() {
@@ -298,9 +302,9 @@ export default {
       reader.onload = () => {
         try {
           this.jsonText = JSON.stringify(JSON.parse(String(reader.result || "")), null, 2);
-          this.setLog("已导入 JSON 文件到编辑框（尚未应用）。", false);
+          this.setLog(L("已导入 JSON 文件到编辑框（尚未应用）。"), false);
         } catch (error) {
-          this.setLog("导入文件 JSON 解析失败: " + error.message, true);
+          this.setLog(L("导入文件 JSON 解析失败: {message}", { message: error.message }), true);
         }
       };
       reader.readAsText(file, "utf-8");

@@ -7,6 +7,7 @@
  */
 
 import { describeConditions } from "./RecollectionHelper.js";
+import { L } from "./I18n.js";
 
 export function getCurrentMapId(game) {
   try {
@@ -27,48 +28,48 @@ export function getMapEventData(game, eventId) {
 }
 
 export function guardEventExecution(game) {
-  if (!game) return "游戏窗口不可用";
+  if (!game) return L("游戏窗口不可用");
   if (!game.$gameMap || !game.$gamePlayer || !game.SceneManager) {
-    return "请先进入游戏并读取存档";
+    return L("请先进入游戏并读取存档");
   }
   const scene = game.SceneManager._scene;
   const sceneName = scene && scene.constructor && scene.constructor.name;
   if (game.Scene_Map && !(scene instanceof game.Scene_Map) && sceneName !== "Scene_Map") {
-    return "请在地图场景中使用（不要在标题/菜单/战斗界面）";
+    return L("请在地图场景中使用（不要在标题/菜单/战斗界面）");
   }
   if (!game.Scene_Map && sceneName && sceneName !== "Scene_Map") {
-    return "请在地图场景中使用";
+    return L("请在地图场景中使用");
   }
   if (
     game.SceneManager.isSceneChanging &&
     game.SceneManager.isSceneChanging()
   ) {
-    return "场景正在切换，请稍候";
+    return L("场景正在切换，请稍候");
   }
   if (
     game.$gameMessage &&
     typeof game.$gameMessage.isBusy === "function" &&
     game.$gameMessage.isBusy()
   ) {
-    return "当前有对话或选项正在进行";
+    return L("当前有对话或选项正在进行");
   }
   if (
     game.$gamePlayer &&
     typeof game.$gamePlayer.isTransferring === "function" &&
     game.$gamePlayer.isTransferring()
   ) {
-    return "地图传送正在进行中";
+    return L("地图传送正在进行中");
   }
   if (
     game.$gameParty &&
     typeof game.$gameParty.inBattle === "function" &&
     game.$gameParty.inBattle()
   ) {
-    return "战斗中无法执行地图事件";
+    return L("战斗中无法执行地图事件");
   }
   const interpreter = game.$gameMap._interpreter;
   if (interpreter && typeof interpreter.isRunning === "function" && interpreter.isRunning()) {
-    return "当前已有事件正在执行（对话/演出/选项）";
+    return L("当前已有事件正在执行（对话/演出/选项）");
   }
   return "";
 }
@@ -102,29 +103,29 @@ export function playEvent(game, eventId, pageIndex = null) {
   const liveEvent =
     (map.event && map.event(eventId)) ||
     (map._events && map._events[Number(eventId)]);
-  if (!liveEvent) throw new Error(`地图事件 #${eventId} 不存在`);
-  if (liveEvent._erased) throw new Error(`地图事件 #${eventId} 已被删除`);
+  if (!liveEvent) throw new Error(L("地图事件 #{eventId} 不存在", { eventId: eventId }));
+  if (liveEvent._erased) throw new Error(L("地图事件 #{eventId} 已被删除", { eventId: eventId }));
   const eventData = liveEvent.event ? liveEvent.event() : getMapEventData(game, eventId);
-  if (!eventData) throw new Error(`找不到事件 #${eventId} 的数据`);
+  if (!eventData) throw new Error(L("找不到事件 #{eventId} 的数据", { eventId: eventId }));
   const idx = resolvePageIndex(game, eventData, liveEvent, pageIndex);
   if (idx < 0) {
-    throw new Error("该事件当前没有满足出现条件的页面，请先使用「满足出现条件」");
+    throw new Error(L("该事件当前没有满足出现条件的页面，请先使用「满足出现条件」"));
   }
   const page = (eventData.pages || [])[idx];
   if (!page || !Array.isArray(page.list) || page.list.length <= 1) {
-    throw new Error("该事件页没有可执行命令");
+    throw new Error(L("该事件页没有可执行命令"));
   }
   const trigger = Number(page.trigger || 0);
   const active = Number(liveEvent._pageIndex) === idx;
   if (active && trigger === 4) {
     const parallel = liveEvent._interpreter;
     if (parallel && typeof parallel.isRunning === "function" && parallel.isRunning()) {
-      throw new Error("该并行事件正在运行，不重复播放（可用「满足出现条件」或稍后重试）");
+      throw new Error(L("该并行事件正在运行，不重复播放（可用「满足出现条件」或稍后重试）"));
     }
   }
   const interpreter = map._interpreter;
   if (!interpreter || typeof interpreter.setup !== "function") {
-    throw new Error("当前地图的事件解释器不可用");
+    throw new Error(L("当前地图的事件解释器不可用"));
   }
   interpreter.setup(page.list, Number(eventId));
   return {
@@ -140,13 +141,13 @@ export function playCommonEvent(game, commonEventId) {
   if (blocked) throw new Error(blocked);
   const events = game.$dataCommonEvents;
   const event = Array.isArray(events) ? events[Number(commonEventId)] : null;
-  if (!event) throw new Error(`公共事件 #${commonEventId} 不存在`);
+  if (!event) throw new Error(L("公共事件 #{commonEventId} 不存在", { commonEventId: commonEventId }));
   if (!Array.isArray(event.list) || event.list.length <= 1) {
-    throw new Error("该公共事件没有可执行命令");
+    throw new Error(L("该公共事件没有可执行命令"));
   }
   const interpreter = game.$gameMap._interpreter;
   if (!interpreter || typeof interpreter.setup !== "function") {
-    throw new Error("当前地图的事件解释器不可用");
+    throw new Error(L("当前地图的事件解释器不可用"));
   }
   interpreter.setup(event.list, 0);
   return { commonEventId: Number(commonEventId), commands: event.list.length - 1 };
@@ -164,10 +165,10 @@ export function satisfyEventConditions(
   options = {},
 ) {
   const map = game.$gameMap;
-  if (!map) throw new Error("请先进入游戏地图");
+  if (!map) throw new Error(L("请先进入游戏地图"));
   const currentMapId = getCurrentMapId(game);
   if (Number(mapId) !== currentMapId) {
-    throw new Error("只能为当前地图的事件补齐条件，请先传送到该地图");
+    throw new Error(L("只能为当前地图的事件补齐条件，请先传送到该地图"));
   }
   const liveEvent =
     (map.event && map.event(eventId)) ||
@@ -175,11 +176,11 @@ export function satisfyEventConditions(
   const eventData =
     (liveEvent && liveEvent.event && liveEvent.event()) ||
     getMapEventData(game, eventId);
-  if (!eventData) throw new Error(`找不到事件 #${eventId} 的数据`);
+  if (!eventData) throw new Error(L("找不到事件 #{eventId} 的数据", { eventId: eventId }));
   const idx = resolvePageIndex(game, eventData, liveEvent, pageIndex);
-  if (idx < 0) throw new Error("请选择有效的事件页");
+  if (idx < 0) throw new Error(L("请选择有效的事件页"));
   const page = (eventData.pages || [])[idx];
-  if (!page) throw new Error("事件页不存在");
+  if (!page) throw new Error(L("事件页不存在"));
   const rows = describeConditions(game, currentMapId, Number(eventId), page);
   const snapshot = {
     mapId: currentMapId,
@@ -199,7 +200,7 @@ export function satisfyEventConditions(
       const old = !!game.$gameSwitches.value(row.id);
       snapshot.switches.push({ id: row.id, old });
       game.$gameSwitches.setValue(row.id, true);
-      applied.push(`${row.name} → 开`);
+      applied.push(L("{name} → 开", { name: row.name }));
     } else if (row.kind === "variable") {
       const old = game.$gameVariables.value(row.id);
       snapshot.variables.push({ id: row.id, old });
@@ -210,33 +211,33 @@ export function satisfyEventConditions(
       const old = !!game.$gameSelfSwitches.value(key);
       snapshot.selfSwitches.push({ key: key.slice(), old });
       game.$gameSelfSwitches.setValue(key, true);
-      applied.push(`${row.name} → 开`);
+      applied.push(L("{name} → 开", { name: row.name }));
     } else if (row.kind === "item") {
       if (!options.allowItems) {
-        skipped.push(`${row.name}（需要道具，未自动给予）`);
+        skipped.push(L("{name}（需要道具，未自动给予）", { name: row.name }));
         continue;
       }
       const item = game.$dataItems && game.$dataItems[row.id];
       if (!item) {
-        skipped.push(`${row.name}（道具数据不存在）`);
+        skipped.push(L("{name}（道具数据不存在）", { name: row.name }));
         continue;
       }
       game.$gameParty.gainItem(item, 1);
       snapshot.items.push({ id: row.id, delta: 1 });
-      applied.push(`获得道具：${row.name}`);
+      applied.push(L("获得道具：{name}", { name: row.name }));
     } else if (row.kind === "actor") {
       if (!options.allowActors) {
-        skipped.push(`${row.name}（需要角色在队，未自动加入）`);
+        skipped.push(L("{name}（需要角色在队，未自动加入）", { name: row.name }));
         continue;
       }
       const actorData = game.$dataActors && game.$dataActors[row.id];
       if (!actorData) {
-        skipped.push(`${row.name}（角色数据不存在）`);
+        skipped.push(L("{name}（角色数据不存在）", { name: row.name }));
         continue;
       }
       game.$gameParty.addActor(row.id);
       snapshot.actors.push({ id: row.id });
-      applied.push(`加入角色：${row.name}`);
+      applied.push(L("加入角色：{name}", { name: row.name }));
     }
   }
   if (liveEvent && typeof liveEvent.refresh === "function") liveEvent.refresh();
@@ -257,10 +258,10 @@ export function satisfyEventConditions(
  */
 export function satisfyMapRecollectionConditions(game, mapId, targets, options = {}) {
   const map = game && game.$gameMap;
-  if (!map) throw new Error("请先进入游戏地图");
+  if (!map) throw new Error(L("请先进入游戏地图"));
   const currentMapId = getCurrentMapId(game);
   if (Number(mapId) !== currentMapId) {
-    throw new Error("只能为当前地图的事件补齐条件，请先传送到该地图");
+    throw new Error(L("只能为当前地图的事件补齐条件，请先传送到该地图"));
   }
   const list = Array.isArray(targets) ? targets : [];
   const snapshot = {
@@ -291,7 +292,7 @@ export function satisfyMapRecollectionConditions(game, mapId, targets, options =
     const eventId = Number(target && target.eventId);
     const pageIndex = Number(target && target.pageIndex);
     if (!eventId || !Number.isInteger(pageIndex) || pageIndex < 0) {
-      skipped.push(`无效目标：事件 #${eventId} 第 ${Number.isNaN(pageIndex) ? "?" : pageIndex + 1} 页`);
+      skipped.push(L("无效目标：事件 #{eventId} 第 {page} 页", { eventId: eventId, page: Number.isNaN(pageIndex) ? "?" : pageIndex + 1 }));
       continue;
     }
     pageCount++;
@@ -302,16 +303,16 @@ export function satisfyMapRecollectionConditions(game, mapId, targets, options =
       (liveEvent && typeof liveEvent.event === "function" && liveEvent.event()) ||
       getMapEventData(game, eventId);
     if (!eventData) {
-      skipped.push(`事件 #${eventId} 数据不存在`);
+      skipped.push(L("事件 #{eventId} 数据不存在", { eventId: eventId }));
       continue;
     }
     targetEventIds.add(eventId);
     const page = (eventData.pages || [])[pageIndex];
     if (!page) {
-      skipped.push(`事件 #${eventId} 第 ${pageIndex + 1} 页不存在`);
+      skipped.push(L("事件 #{eventId} 第 {page} 页不存在", { eventId: eventId, page: pageIndex + 1 }));
       continue;
     }
-    const pageLabel = `事件 #${eventId} 第 ${pageIndex + 1} 页：`;
+    const pageLabel = L("事件 #{eventId} 第 {page} 页：", { eventId: eventId, page: pageIndex + 1 });
     const rows = describeConditions(game, currentMapId, eventId, page);
     let changedThisPage = false;
     for (const row of rows) {
@@ -325,7 +326,7 @@ export function satisfyMapRecollectionConditions(game, mapId, targets, options =
           });
         }
         game.$gameSwitches.setValue(row.id, true);
-        applied.push(`${pageLabel}${row.name} → 开`);
+        applied.push(L("{pageLabel}{name} → 开", { pageLabel: pageLabel, name: row.name }));
         changedThisPage = true;
       } else if (row.kind === "variable") {
         if (!seenVariables.has(row.id)) {
@@ -349,17 +350,17 @@ export function satisfyMapRecollectionConditions(game, mapId, targets, options =
           });
         }
         game.$gameSelfSwitches.setValue(key, true);
-        applied.push(`${pageLabel}${row.name} → 开`);
+        applied.push(L("{pageLabel}{name} → 开", { pageLabel: pageLabel, name: row.name }));
         changedThisPage = true;
       } else if (row.kind === "item") {
         if (!options.allowItems) {
-          skipped.push(`${pageLabel}${row.name}（需要道具，未自动给予）`);
+          skipped.push(L("{pageLabel}{name}（需要道具，未自动给予）", { pageLabel: pageLabel, name: row.name }));
           continue;
         }
         if (seenItems.has(row.id)) continue;
         const item = game.$dataItems && game.$dataItems[row.id];
         if (!item) {
-          skipped.push(`${pageLabel}${row.name}（道具数据不存在）`);
+          skipped.push(L("{pageLabel}{name}（道具数据不存在）", { pageLabel: pageLabel, name: row.name }));
           continue;
         }
         const alreadyHas =
@@ -370,17 +371,17 @@ export function satisfyMapRecollectionConditions(game, mapId, targets, options =
         seenItems.add(row.id);
         game.$gameParty.gainItem(item, 1);
         snapshot.items.push({ id: row.id, delta: 1 });
-        applied.push(`${pageLabel}获得道具：${row.name}`);
+        applied.push(L("{pageLabel}获得道具：{name}", { pageLabel: pageLabel, name: row.name }));
         changedThisPage = true;
       } else if (row.kind === "actor") {
         if (!options.allowActors) {
-          skipped.push(`${pageLabel}${row.name}（需要角色在队，未自动加入）`);
+          skipped.push(L("{pageLabel}{name}（需要角色在队，未自动加入）", { pageLabel: pageLabel, name: row.name }));
           continue;
         }
         if (seenActors.has(row.id)) continue;
         const actorData = game.$dataActors && game.$dataActors[row.id];
         if (!actorData) {
-          skipped.push(`${pageLabel}${row.name}（角色数据不存在）`);
+          skipped.push(L("{pageLabel}{name}（角色数据不存在）", { pageLabel: pageLabel, name: row.name }));
           continue;
         }
         const members =
@@ -394,7 +395,7 @@ export function satisfyMapRecollectionConditions(game, mapId, targets, options =
         seenActors.add(row.id);
         game.$gameParty.addActor(row.id);
         snapshot.actors.push({ id: row.id });
-        applied.push(`${pageLabel}加入角色：${row.name}`);
+        applied.push(L("{pageLabel}加入角色：{name}", { pageLabel: pageLabel, name: row.name }));
         changedThisPage = true;
       }
     }
@@ -429,20 +430,20 @@ export function satisfyMapRecollectionConditions(game, mapId, targets, options =
 }
 
 export function restoreEventSnapshot(game, snapshot) {
-  if (!snapshot) throw new Error("没有可恢复的条件快照");
-  if (!game.$gameMap) throw new Error("请先进入游戏地图");
+  if (!snapshot) throw new Error(L("没有可恢复的条件快照"));
+  if (!game.$gameMap) throw new Error(L("请先进入游戏地图"));
   const restored = [];
   for (const row of snapshot.switches || []) {
     game.$gameSwitches.setValue(row.id, !!row.old);
-    restored.push(`开关 #${row.id}`);
+    restored.push(L("开关 #{id}", { id: row.id }));
   }
   for (const row of snapshot.variables || []) {
     game.$gameVariables.setValue(row.id, row.old);
-    restored.push(`变量 #${row.id}`);
+    restored.push(L("变量 #{id}", { id: row.id }));
   }
   for (const row of snapshot.selfSwitches || []) {
     game.$gameSelfSwitches.setValue(row.key.slice(), !!row.old);
-    restored.push(`局部开关 ${row.key[0]}:${row.key[1]}:${row.key[2]}`);
+    restored.push(L("局部开关 {map}:{event}:{ch}", { map: row.key[0], event: row.key[1], ch: row.key[2] }));
   }
   for (const row of snapshot.items || []) {
     const item = game.$dataItems && game.$dataItems[row.id];
@@ -458,7 +459,7 @@ export function restoreEventSnapshot(game, snapshot) {
         game.$gameParty.gainItem(item, diff);
       }
     }
-    restored.push(`道具 #${row.id}`);
+    restored.push(L("道具 #{id}", { id: row.id }));
   }
   for (const row of snapshot.actors || []) {
     const members = game.$gameParty && game.$gameParty.members
@@ -468,7 +469,7 @@ export function restoreEventSnapshot(game, snapshot) {
     if (members.length <= 1) continue;
     if (typeof game.$gameParty.removeActor === "function") {
       game.$gameParty.removeActor(row.id);
-      restored.push(`角色 #${row.id}`);
+      restored.push(L("角色 #{id}", { id: row.id }));
     }
   }
   if (Number(snapshot.mapId) === getCurrentMapId(game) && game.$gameMap.events) {
@@ -481,14 +482,14 @@ export function restoreEventSnapshot(game, snapshot) {
 }
 
 export function teleportBesideEvent(game, mapId, eventId, eventData) {
-  if (!game || !game.$gamePlayer) throw new Error("请先进入游戏并读取存档");
+  if (!game || !game.$gamePlayer) throw new Error(L("请先进入游戏并读取存档"));
   const currentMapId = getCurrentMapId(game);
   const targetMapId = Number(mapId);
   let data = eventData;
   if (targetMapId === currentMapId && game.$dataMap && game.$dataMap.events) {
     data = game.$dataMap.events[Number(eventId)] || data;
   }
-  if (!data) throw new Error("找不到目标事件数据");
+  if (!data) throw new Error(L("找不到目标事件数据"));
   let tx = Number(data.x || 0);
   let ty = Number(data.y || 0);
   if (targetMapId === currentMapId && game.$gameMap) {
@@ -524,14 +525,14 @@ export function teleportBesideEvent(game, mapId, eventId, eventData) {
   }
   const player = game.$gamePlayer;
   if (typeof player.reserveTransfer !== "function") {
-    throw new Error("当前游戏不支持传送");
+    throw new Error(L("当前游戏不支持传送"));
   }
   player.reserveTransfer(targetMapId, tx, ty, 0, 0);
   return { mapId: targetMapId, x: tx, y: ty };
 }
 
 export function teleportToMap(game, mapId, mapData) {
-  if (!game || !game.$gamePlayer) throw new Error("请先进入游戏并读取存档");
+  if (!game || !game.$gamePlayer) throw new Error(L("请先进入游戏并读取存档"));
   const width = Number(mapData && mapData.width) || 13;
   const height = Number(mapData && mapData.height) || 13;
   const x = Math.floor(width / 2);

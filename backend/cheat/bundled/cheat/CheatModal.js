@@ -38,6 +38,7 @@ import { createPanelRegistryModule } from "./js/ui/PanelRegistryModule.js";
 import { createProfileSyncModule } from "./js/ui/ProfileSyncModule.js";
 import { readNumberSetting } from "./js/ui/CheatUiSettings.js";
 import { KEY_VALUE_STORAGE } from "./js/storage/KeyValueStorage.js";
+import { getLocale } from "./js/i18n/I18n.js";
 
 export default {
   name: "CheatModal",
@@ -162,7 +163,7 @@ export default {
             <component
                 ref="panel"
                 :is="panelRegistry.getActiveComponent()"
-                :key="panelRegistry.getActiveKey()"
+                :key="panelRegistry.getActiveKey() + ':' + gtLang"
                 v-bind="panelRegistry.getActiveProps()"
             ></component>
         </main>
@@ -218,6 +219,11 @@ export default {
   },
 
   computed: {
+    // 语言跟随上游 locale（外观面板的语言选择器）；getLocale() 绑定 Vue 后是响应式的，
+    // 拼进面板 :key 里，切语言时强制重建面板，让 data() 里缓存的文案一起刷新
+    gtLang() {
+      return getLocale();
+    },
     overlaySize() {
       return boundedSize(
         this.overlayWidth,

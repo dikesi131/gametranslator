@@ -5,29 +5,23 @@
  * No DOM or game mutation happens here; EventActivation handles execution.
  */
 
+import { L } from "./I18n.js";
+
 export const DEFAULT_RECOLLECTION_KEYWORDS = [
-  "回想",
-  "回顧",
-  "cg",
-  "h",
-  "シーン",
-  "画廊",
-  "ギャラリー",
-  "recollection",
-  "gallery",
-  "unlock",
-  "おまけ",
-  "エクストラ",
-  "extra",
+  // 关键词用来匹配游戏事件名/文本，属于匹配串而不是界面文案，不参与翻译
+  "回想", "回顧", "cg", "h", "シーン", "画廊", "ギャラリー", // i18n-skip 关键词匹配串
+  "recollection", "gallery", "unlock", "おまけ", "エクストラ", "extra", // i18n-skip 关键词匹配串
 ];
 
-export const TRIGGER_LABELS = {
-  0: "确认键",
-  1: "玩家接触",
-  2: "事件接触",
-  3: "自动执行",
-  4: "并行处理",
-};
+function triggerLabels() {
+  return {
+    0: L("确认键"),
+    1: L("玩家接触"),
+    2: L("事件接触"),
+    3: L("自动执行"),
+    4: L("并行处理"),
+  };
+}
 
 export function parseKeywords(value) {
   const raw = Array.isArray(value) ? value.join(",") : String(value || "");
@@ -185,13 +179,13 @@ function safeValue(fn, fallback) {
 function switchName(game, id) {
   const names = game.$dataSystem && game.$dataSystem.switches;
   const raw = names && names[id];
-  return raw ? String(raw) : `开关 #${id}`;
+  return raw ? String(raw) : L("开关 #{id}", { id: id });
 }
 
 function variableName(game, id) {
   const names = game.$dataSystem && game.$dataSystem.variables;
   const raw = names && names[id];
-  return raw ? String(raw) : `变量 #${id}`;
+  return raw ? String(raw) : L("变量 #{id}", { id: id });
 }
 
 /**
@@ -250,7 +244,7 @@ export function describeConditions(game, mapId, eventId, page) {
     rows.push({
       kind: "selfSwitch",
       id: ch,
-      name: `局部开关 ${ch}`,
+      name: L("局部开关 {ch}", { ch: ch }),
       required: true,
       current,
       met: current === true,
@@ -268,7 +262,7 @@ export function describeConditions(game, mapId, eventId, page) {
     rows.push({
       kind: "item",
       id,
-      name: (item && item.name) || `道具 #${id}`,
+      name: (item && item.name) || L("道具 #{id}", { id: id }),
       required: true,
       current,
       met: current === true,
@@ -285,7 +279,7 @@ export function describeConditions(game, mapId, eventId, page) {
     rows.push({
       kind: "actor",
       id,
-      name: (actorData && actorData.name) || `角色 #${id}`,
+      name: (actorData && actorData.name) || L("角色 #{id}", { id: id }),
       required: true,
       current,
       met: current === true,
@@ -311,7 +305,7 @@ export function summarizeEvent(game, mapId, eventData, liveEvent, keywords) {
     return {
       index,
       trigger,
-      triggerLabel: TRIGGER_LABELS[trigger] || `触发 ${trigger}`,
+      triggerLabel: triggerLabels()[trigger] || L("触发 {trigger}", { trigger: trigger }),
       conditions,
       unlocked: unmetConditionCount === 0,
       unmetConditionCount,
@@ -331,7 +325,7 @@ export function summarizeEvent(game, mapId, eventData, liveEvent, keywords) {
   );
   return {
     id: Number(eventData && eventData.id) || 0,
-    name: name || `事件 #${eventData && eventData.id}`,
+    name: name || L("事件 #{id}", { id: eventData && eventData.id }),
     x: Number((eventData && eventData.x) || 0),
     y: Number((eventData && eventData.y) || 0),
     pages,

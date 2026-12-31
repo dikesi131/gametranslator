@@ -5,6 +5,7 @@
  */
 
 import { KEY_VALUE_STORAGE } from "../storage/KeyValueStorage.js";
+import { L } from "./I18n.js";
 
 const PREFIX = "translator.saveBackups.";
 const DEFAULTS = {
@@ -110,13 +111,13 @@ export function createSaveBackupManager(game, options = {}) {
   }
 
   function requireNode() {
-    if (!node) throw new Error("存档备份仅支持桌面版（需要 NW.js 文件系统）");
+    if (!node) throw new Error(L("存档备份仅支持桌面版（需要 NW.js 文件系统）"));
     return node;
   }
 
   function ensureAvailable() {
     if (!available()) {
-      throw new Error("存档备份仅支持桌面版 NW.js；浏览器/Web 构建无法访问本地存档目录");
+      throw new Error(L("存档备份仅支持桌面版 NW.js；浏览器/Web 构建无法访问本地存档目录"));
     }
   }
 
@@ -194,7 +195,7 @@ export function createSaveBackupManager(game, options = {}) {
     ensureAvailable();
     const { fs, path } = requireNode();
     const files = listSaveFiles();
-    if (!files.length) throw new Error("存档目录里没有可备份的存档文件");
+    if (!files.length) throw new Error(L("存档目录里没有可备份的存档文件"));
     const saveDir = getSaveDir();
     const settings = readSettings();
     const root = getBackupRoot(settings);
@@ -292,7 +293,7 @@ export function createSaveBackupManager(game, options = {}) {
 
   function validateSnapshotName(name) {
     const n = String(name || "");
-    if (!SNAPSHOT_RE.test(n)) throw new Error("非法备份名称");
+    if (!SNAPSHOT_RE.test(n)) throw new Error(L("非法备份名称"));
     return n;
   }
 
@@ -302,21 +303,22 @@ export function createSaveBackupManager(game, options = {}) {
     const snapshot = validateSnapshotName(name);
     const root = getBackupRoot();
     const snapshotDir = path.join(root, snapshot);
-    if (!fs.existsSync(snapshotDir)) throw new Error(`备份不存在: ${snapshot}`);
+    if (!fs.existsSync(snapshotDir)) throw new Error(L("备份不存在: {snapshot}", { snapshot: snapshot }));
     const entries = fs
       .readdirSync(snapshotDir, { withFileTypes: true })
       .filter((e) => e.isFile() && SAVE_FILE_RE.test(e.name))
       .map((e) => e.name);
-    if (!entries.length) throw new Error("备份中没有存档文件");
+    if (!entries.length) throw new Error(L("备份中没有存档文件"));
     const targetFile = options.file ? String(options.file) : "";
     if (targetFile && (!entries.includes(targetFile) || targetFile.indexOf("/") >= 0 || targetFile.indexOf("\\") >= 0)) {
-      throw new Error("备份中不存在指定存档文件");
+      throw new Error(L("备份中不存在指定存档文件"));
     }
     const saveDir = getSaveDir();
     let safetyBackup = "";
     try {
       if (listSaveFiles().length) {
-        safetyBackup = createBackup({ kind: "safety", note: `恢复 ${snapshot} 前自动备份` }).name;
+        // 备份说明写入 manifest.json，属于存档文件内容，不按界面语言转换
+        safetyBackup = createBackup({ kind: "safety", note: `恢复 ${snapshot} 前自动备份` }).name; // i18n-skip
       }
     } catch (error) {
       // If there is nothing to back up, continue.
@@ -333,7 +335,7 @@ export function createSaveBackupManager(game, options = {}) {
     const { fs, path } = requireNode();
     const snapshot = validateSnapshotName(name);
     const dir = path.join(getBackupRoot(), snapshot);
-    if (!fs.existsSync(dir)) throw new Error(`备份不存在: ${snapshot}`);
+    if (!fs.existsSync(dir)) throw new Error(L("备份不存在: {snapshot}", { snapshot: snapshot }));
     fs.rmSync(dir, { recursive: true, force: true });
     return { name: snapshot };
   }
@@ -360,7 +362,7 @@ export function createSaveBackupManager(game, options = {}) {
     if (!available()) return null;
     busy = true;
     try {
-      const info = createBackup({ kind: "auto", note: reason || "自动备份" });
+      const info = createBackup({ kind: "auto", note: reason || "自动备份" }); // i18n-skip 备份说明落盘到 manifest.json
       pruneBackups();
       return info;
     } catch (error) {
@@ -380,13 +382,13 @@ export function createSaveBackupManager(game, options = {}) {
     if (!available() && options.fs === undefined) return;
     if (!settings.enabled || !(settings.intervalMinutes > 0)) return;
     const ms = Math.max(1, settings.intervalMinutes) * 60 * 1000;
-    timer = timerOwner.setInterval(() => runAutoBackup("定时自动备份"), ms);
+    timer = timerOwner.setInterval(() => runAutoBackup("定时自动备份"), ms); // i18n-skip 作为备份 note 落盘
   }
 
   function handleSaveEvent() {
     const settings = readSettings();
     if (!settings.enabled || !settings.afterSave) return null;
-    return runAutoBackup("存档后自动备份");
+    return runAutoBackup("存档后自动备份"); // i18n-skip 作为备份 note 落盘
   }
 
   function install() {

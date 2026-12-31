@@ -1,4 +1,5 @@
 import { getFeatureRuntime, getGameWindow } from "../js/runtime/FeatureRuntime.js";
+import { L } from "../js/runtime/I18n.js";
 import { KEY_VALUE_STORAGE } from "../js/storage/KeyValueStorage.js";
 import {
   DEFAULT_RECOLLECTION_KEYWORDS,
@@ -29,29 +30,29 @@ export default {
   template: `
 <v-card flat class="ma-0 pa-0">
   <div class="cheat-panel__head">
-    <div class="cheat-panel__title">回想 / 事件助手</div>
+    <div class="cheat-panel__title">{{ L("回想 / 事件助手") }}</div>
     <div class="cheat-inline">
       <v-btn small color="primary" :disabled="busy || scanning || !events.length" @click="doSatisfyMapLikely">
-        <v-icon left small>mdi-check</v-icon>一键满足当前地图疑似回想条件
+        <v-icon left small>mdi-check</v-icon>{{ L("一键满足当前地图疑似回想条件") }}
       </v-btn>
-      <v-btn small text @click="loadCurrentMap">刷新当前地图</v-btn>
+      <v-btn small text @click="loadCurrentMap">{{ L("刷新当前地图") }}</v-btn>
       <v-btn small text :loading="scanning" @click="scanAllMaps">
-        {{ scanning ? "停止扫描" : "扫描全部地图事件" }}
+        {{ scanning ? L("停止扫描") : L("扫描全部地图事件") }}
       </v-btn>
     </div>
   </div>
   <p class="caption cheat-muted">
-    识别当前地图的全部事件（包含未满足条件的隐藏事件），可按疑似回想及已解锁/未解锁状态筛选；
-    由你逐个选择播放，或一键满足当前地图全部疑似回想事件的出现条件；不会批量播放或自动排队。
-    关键词只用于标记疑似回想事件，不匹配也会完整列出全部事件。
+    {{ L("识别当前地图的全部事件（包含未满足条件的隐藏事件），可按疑似回想及已解锁/未解锁状态筛选；") }}
+    {{ L("由你逐个选择播放，或一键满足当前地图全部疑似回想事件的出现条件；不会批量播放或自动排队。") }}
+    {{ L("关键词只用于标记疑似回想事件，不匹配也会完整列出全部事件。") }}
   </p>
 
   <div class="reco-toolbar">
-    <v-text-field v-model="search" label="搜索事件名 / ID" dense outlined hide-details clearable class="reco-search" @keydown.stop/>
-    <v-text-field v-model="keywordsText" label="回想识别关键词（逗号分隔）" dense outlined hide-details class="reco-keywords" @change="saveKeywords" @keydown.stop/>
-    <v-select v-model="filterMode" :items="filterOptions" item-text="label" item-value="value" label="回想筛选" dense outlined hide-details class="reco-filter" @change="saveFilter" @keydown.stop/>
-    <v-checkbox v-model="allowItems" label="满足条件时给予所需道具" dense hide-details class="reco-likely"/>
-    <v-checkbox v-model="allowActors" label="满足条件时加入所需角色" dense hide-details class="reco-likely"/>
+    <v-text-field v-model="search" :label="L('搜索事件名 / ID')" dense outlined hide-details clearable class="reco-search" @keydown.stop/>
+    <v-text-field v-model="keywordsText" :label="L('回想识别关键词（逗号分隔）')" dense outlined hide-details class="reco-keywords" @change="saveKeywords" @keydown.stop/>
+    <v-select v-model="filterMode" :items="filterOptions" item-text="label" item-value="value" :label="L('回想筛选')" dense outlined hide-details class="reco-filter" @change="saveFilter" @keydown.stop/>
+    <v-checkbox v-model="allowItems" :label="L('满足条件时给予所需道具')" dense hide-details class="reco-likely"/>
+    <v-checkbox v-model="allowActors" :label="L('满足条件时加入所需角色')" dense hide-details class="reco-likely"/>
   </div>
 
   <v-alert v-if="logText" :type="logError ? 'error' : 'info'" dense dismissible class="mb-2" @input="logText=''">{{ logText }}</v-alert>
@@ -61,11 +62,11 @@ export default {
       <div class="cheat-section__title">
         {{ mapLabel }}（{{ filteredEvents.length }} / {{ events.length }}）
         <span v-if="likelyCounts.total" class="caption cheat-muted">
-          · 已解锁 {{ likelyCounts.unlocked }} / 未解锁 {{ likelyCounts.locked }}
+          · {{ L("已解锁") }} {{ likelyCounts.unlocked }} / {{ L("未解锁") }} {{ likelyCounts.locked }}
         </span>
       </div>
-      <div v-if="!events.length" class="caption cheat-muted">未读取到地图事件，请先进入游戏并读取存档。</div>
-      <div v-else-if="!filteredEvents.length" class="caption cheat-muted">没有符合当前筛选条件的事件。</div>
+      <div v-if="!events.length" class="caption cheat-muted">{{ L("未读取到地图事件，请先进入游戏并读取存档。") }}</div>
+      <div v-else-if="!filteredEvents.length" class="caption cheat-muted">{{ L("没有符合当前筛选条件的事件。") }}</div>
       <button
         v-for="ev in filteredEvents"
         :key="ev.id"
@@ -75,25 +76,25 @@ export default {
         @click="selectEvent(ev)">
         <span class="reco-event-name">#{{ ev.id }} {{ ev.name }}</span>
         <span class="reco-event-meta">
-          ({{ ev.x }}, {{ ev.y }}) · 当前页 {{ ev.activePageIndex >= 0 ? ev.activePageIndex + 1 : "未激活" }}
+          ({{ ev.x }}, {{ ev.y }}) · {{ L("当前页") }} {{ ev.activePageIndex >= 0 ? ev.activePageIndex + 1 : L("未激活") }}
         </span>
         <span
           v-if="ev.likely"
           class="reco-badge"
           :class="ev.unlocked ? 'reco-badge--ok' : 'reco-badge--warn'">
-          {{ ev.unlocked ? "已解锁" : "未解锁 · " + ev.unmetConditionCount + " 项未满足" }}
+          {{ ev.unlocked ? L("已解锁") : L("未解锁 · {n} 项未满足", { n: ev.unmetConditionCount }) }}
         </span>
-        <span v-if="ev.matches.length" class="reco-badge">疑似回想: {{ ev.matches.join(" / ") }}</span>
-        <span v-if="ev.hasRiskyCommands" class="reco-badge reco-badge--warn">含脚本/插件</span>
+        <span v-if="ev.matches.length" class="reco-badge">{{ L("疑似回想:") }} {{ ev.matches.join(" / ") }}</span>
+        <span v-if="ev.hasRiskyCommands" class="reco-badge reco-badge--warn">{{ L("含脚本/插件") }}</span>
       </button>
     </aside>
 
     <main class="reco-detail">
-      <div v-if="!selected" class="caption cheat-muted">从左侧选择一条事件。</div>
+      <div v-if="!selected" class="caption cheat-muted">{{ L("从左侧选择一条事件。") }}</div>
       <div v-else>
         <div class="cheat-section__title">
-          事件 #{{ selected.id }} · {{ selected.name }}
-          <span class="caption cheat-muted">（坐标 {{ selected.x }}, {{ selected.y }}）</span>
+          {{ L("事件") }} #{{ selected.id }} · {{ selected.name }}
+          <span class="caption cheat-muted">{{ L("（坐标 {x}, {y}）", { x: selected.x, y: selected.y }) }}</span>
         </div>
         <div class="reco-page-row">
           <v-select
@@ -101,61 +102,61 @@ export default {
             :items="pageOptions"
             item-text="label"
             item-value="value"
-            label="事件页"
+            :label="L('事件页')"
             dense
             outlined
             hide-details
             class="reco-page-select"
             @keydown.stop/>
           <span v-if="selectedPage" class="caption cheat-muted">
-            触发方式：{{ selectedPage.triggerLabel }}
-            · {{ selectedPage.index === selected.activePageIndex ? "当前激活" : "当前未激活" }}
+            {{ L("触发方式：") }}{{ selectedPage.triggerLabel }}
+            · {{ selectedPage.index === selected.activePageIndex ? L("当前激活") : L("当前未激活") }}
           </span>
         </div>
 
         <template v-if="selectedPage">
-          <div class="reco-section">出现条件</div>
-          <div v-if="!selectedPage.conditions.length" class="caption cheat-muted">无页面条件（默认页面）。</div>
+          <div class="reco-section">{{ L("出现条件") }}</div>
+          <div v-if="!selectedPage.conditions.length" class="caption cheat-muted">{{ L("无页面条件（默认页面）。") }}</div>
           <ul v-else class="reco-condition-list">
             <li v-for="c in selectedPage.conditions" :key="c.kind + ':' + c.id">
               <span class="reco-cond-kind">{{ conditionKindLabel(c.kind) }}</span>
               <span>{{ c.name }}</span>
               <span class="caption cheat-muted">
-                当前 {{ formatValue(c.current) }}
-                · 需要 {{ c.kind === "variable" ? ">= " + c.required : formatValue(c.required) }}
+                {{ L("当前") }} {{ formatValue(c.current) }}
+                · {{ L("需要") }} {{ c.kind === "variable" ? ">= " + c.required : formatValue(c.required) }}
               </span>
-              <span class="reco-cond-state" :class="c.met ? 'is-met' : 'is-unmet'">{{ c.met ? "已满足" : "未满足" }}</span>
+              <span class="reco-cond-state" :class="c.met ? 'is-met' : 'is-unmet'">{{ c.met ? L("已满足") : L("未满足") }}</span>
             </li>
           </ul>
           <p v-if="manualConditions.length" class="caption cheat-muted">
-            道具/角色条件默认不会自动修改：请先勾选上方对应选项，再点击「满足条件」。
+            {{ L("道具/角色条件默认不会自动修改：请先勾选上方对应选项，再点击「满足条件」。") }}
           </p>
 
-          <div class="reco-section">命令摘要（{{ selectedPage.summary.count }} 条）</div>
+          <div class="reco-section">{{ L("命令摘要（{n} 条）", { n: selectedPage.summary.count }) }}</div>
           <div class="caption">
-            类型：
+            {{ L("类型：") }}
             <span v-for="t in selectedPage.summary.types" :key="t" class="reco-chip">{{ commandTypeLabel(t) }}</span>
-            <span v-if="!selectedPage.summary.types.length" class="cheat-muted">（无）</span>
+            <span v-if="!selectedPage.summary.types.length" class="cheat-muted">{{ L("（无）") }}</span>
           </div>
           <div v-if="selectedPage.summary.texts.length" class="caption">
-            文本：
+            {{ L("文本：") }}
             <div v-for="(line, i) in selectedPage.summary.texts.slice(0, 6)" :key="'t' + i" class="reco-text-line">{{ line }}</div>
-            <span v-if="selectedPage.summary.texts.length > 6" class="cheat-muted">… 其余 {{ selectedPage.summary.texts.length - 6 }} 条</span>
+            <span v-if="selectedPage.summary.texts.length > 6" class="cheat-muted">… {{ L("其余 {n} 条", { n: selectedPage.summary.texts.length - 6 }) }}</span>
           </div>
           <div v-if="selectedPage.summary.pictures.length" class="caption">
-            图片：{{ selectedPage.summary.pictures.join("、") }}
+            {{ L("图片：") }}{{ selectedPage.summary.pictures.join("、") }}
           </div>
           <div v-if="selectedPage.summary.risky" class="reco-warning">
-            该事件页含脚本或插件指令，播放前请确认风险。
+            {{ L("该事件页含脚本或插件指令，播放前请确认风险。") }}
           </div>
           <div v-if="selectedPage.summary.hasTransfer" class="reco-warning">
-            该事件页可能触发场所移动。
+            {{ L("该事件页可能触发场所移动。") }}
           </div>
           <div v-if="selectedPage.summary.hasBattle" class="reco-warning">
-            该事件页可能触发战斗。
+            {{ L("该事件页可能触发战斗。") }}
           </div>
           <div v-if="selectedPage.summary.commonEvents.length" class="caption">
-            调用公共事件：
+            {{ L("调用公共事件：") }}
             <v-btn
               v-for="id in selectedPage.summary.commonEvents"
               :key="id"
@@ -163,32 +164,32 @@ export default {
               text
               color="primary"
               @click="doPlayCommonEvent(id)">
-              执行公共事件 #{{ id }}
+              {{ L("执行公共事件") }} #{{ id }}
             </v-btn>
           </div>
 
           <div class="reco-actions">
             <v-btn small color="primary" :disabled="busy" @click="doPlay">
-              <v-icon left small>mdi-play</v-icon>播放此事件页
+              <v-icon left small>mdi-play</v-icon>{{ L("播放此事件页") }}
             </v-btn>
             <v-btn small :disabled="busy" @click="doSatisfy(false)">
-              <v-icon left small>mdi-check</v-icon>满足出现条件
+              <v-icon left small>mdi-check</v-icon>{{ L("满足出现条件") }}
             </v-btn>
             <v-btn small :disabled="busy" @click="doSatisfy(true)">
-              <v-icon left small>mdi-check</v-icon>满足条件并播放
+              <v-icon left small>mdi-check</v-icon>{{ L("满足条件并播放") }}
             </v-btn>
             <v-btn small :disabled="busy" @click="doTeleport">
-              <v-icon left small>mdi-map-marker</v-icon>传送到事件旁
+              <v-icon left small>mdi-map-marker</v-icon>{{ L("传送到事件旁") }}
             </v-btn>
             <v-btn small :disabled="busy" @click="doAnalyze">
-              <v-icon left small>mdi-magnify-scan</v-icon>查看事件分析
+              <v-icon left small>mdi-magnify-scan</v-icon>{{ L("查看事件分析") }}
             </v-btn>
             <v-btn small :disabled="busy || !lastSnapshot" color="warning" text @click="doRestore">
-              <v-icon left small>mdi-undo</v-icon>恢复条件修改
+              <v-icon left small>mdi-undo</v-icon>{{ L("恢复条件修改") }}
             </v-btn>
           </div>
           <p class="caption cheat-muted">
-            修改前会记录本助手设置过的开关/变量/局部开关；不包含批量播放，也不会自动回滚事件自身产生的变化。
+            {{ L("修改前会记录本助手设置过的开关/变量/局部开关；不包含批量播放，也不会自动回滚事件自身产生的变化。") }}
           </p>
         </template>
       </div>
@@ -197,14 +198,14 @@ export default {
 
   <div v-if="scanResults.length || scanning" class="reco-scan-results">
     <div class="cheat-section__title">
-      地图扫描结果
+      {{ L("地图扫描结果") }}
       <span v-if="scanning" class="caption cheat-muted">（{{ scanProgress }}）</span>
     </div>
-    <div v-if="!scanResults.length && !scanning" class="caption cheat-muted">暂无结果，点击上方「扫描全部地图事件」。</div>
+    <div v-if="!scanResults.length && !scanning" class="caption cheat-muted">{{ L("暂无结果，点击上方「扫描全部地图事件」。") }}</div>
     <div v-for="row in scanResults" :key="row.mapId" class="reco-scan-row">
-      <span>地图 #{{ row.mapId }} · {{ row.name }} — 疑似事件 {{ row.count }} 个</span>
+      <span>{{ L("地图") }} #{{ row.mapId }} · {{ row.name }} — {{ L("疑似事件 {n} 个", { n: row.count }) }}</span>
       <span class="caption cheat-muted">{{ row.samples.join("、") }}</span>
-      <v-btn x-small text color="primary" @click="jumpToMap(row)">传送到该地图</v-btn>
+      <v-btn x-small text color="primary" @click="jumpToMap(row)">{{ L("传送到该地图") }}</v-btn>
     </div>
   </div>
 </v-card>
@@ -239,8 +240,8 @@ export default {
   computed: {
     mapLabel() {
       return this.mapId
-        ? `地图 #${this.mapId}${this.mapName ? " · " + this.mapName : ""}`
-        : "未进入地图";
+        ? L("地图 #{id}", { id: this.mapId }) + (this.mapName ? " · " + this.mapName : "")
+        : L("未进入地图");
     },
     likelyCounts() {
       const likely = this.events.filter((ev) => ev.likely);
@@ -249,10 +250,10 @@ export default {
     },
     filterOptions() {
       return [
-        { value: "all", label: `全部事件 (${this.events.length})` },
-        { value: "likely", label: `全部疑似回想 (${this.likelyCounts.total})` },
-        { value: "unlocked", label: `已解锁回想 (${this.likelyCounts.unlocked})` },
-        { value: "locked", label: `未解锁回想 (${this.likelyCounts.locked})` },
+        { value: "all", label: L("全部事件 ({count})", { count: this.events.length }) },
+        { value: "likely", label: L("全部疑似回想 ({total})", { total: this.likelyCounts.total }) },
+        { value: "unlocked", label: L("已解锁回想 ({unlocked})", { unlocked: this.likelyCounts.unlocked }) },
+        { value: "locked", label: L("未解锁回想 ({locked})", { locked: this.likelyCounts.locked }) },
       ];
     },
     filteredEvents() {
@@ -276,7 +277,14 @@ export default {
       if (!this.selected || !this.selected.pages) return [];
       return this.selected.pages.map((p) => ({
         value: p.index,
-        label: `第 ${p.index + 1} 页 · ${p.triggerLabel}${p.index === this.selected.activePageIndex ? " · 当前激活" : ""}${p.unlocked ? " · 已解锁" : ` · ${p.unmetConditionCount} 项未满足`}`,
+        label: L("第 {page} 页 · {trigger}{active}{unlock}", {
+          page: p.index + 1,
+          trigger: p.triggerLabel,
+          active: p.index === this.selected.activePageIndex ? L(" · 当前激活") : "",
+          unlock: p.unlocked
+            ? L(" · 已解锁")
+            : L(" · {count} 项未满足", { count: p.unmetConditionCount }),
+        }),
       }));
     },
     selectedPage() {
@@ -321,6 +329,7 @@ export default {
   },
 
   methods: {
+    L,
     keywords() {
       return parseKeywords(this.keywordsText);
     },
@@ -342,34 +351,34 @@ export default {
     conditionKindLabel(kind) {
       return (
         {
-          switch: "开关",
-          variable: "变量",
-          selfSwitch: "局部开关",
-          item: "道具",
-          actor: "角色",
+          switch: L("开关"),
+          variable: L("变量"),
+          selfSwitch: L("局部开关"),
+          item: L("道具"),
+          actor: L("角色"),
         }[kind] || kind
       );
     },
     commandTypeLabel(type) {
       return (
         {
-          text: "文本",
-          choice: "选项",
-          picture: "图片",
-          commonEvent: "公共事件",
-          switch: "开关",
-          variable: "变量",
-          selfSwitch: "局部开关",
-          transfer: "场所移动",
-          battle: "战斗",
-          shop: "商店",
-          script: "脚本",
-          plugin: "插件指令",
+          text: L("文本"),
+          choice: L("选项"),
+          picture: L("图片"),
+          commonEvent: L("公共事件"),
+          switch: L("开关"),
+          variable: L("变量"),
+          selfSwitch: L("局部开关"),
+          transfer: L("场所移动"),
+          battle: L("战斗"),
+          shop: L("商店"),
+          script: L("脚本"),
+          plugin: L("插件指令"),
         }[type] || type
       );
     },
     formatValue(value) {
-      if (typeof value === "boolean") return value ? "真" : "假";
+      if (typeof value === "boolean") return value ? L("真") : L("假");
       if (value === null || value === undefined) return "—";
       return String(value);
     },
@@ -428,14 +437,14 @@ export default {
       const page =
         ev && ev.pages ? ev.pages.find((p) => p.index === pageIndex) || null : null;
       if (page && page.summary.risky) {
-        if (!window.confirm("该事件页包含脚本或插件指令，执行可能改变游戏状态。继续播放？")) {
+        if (!window.confirm(L("该事件页包含脚本或插件指令，执行可能改变游戏状态。继续播放？"))) {
           return;
         }
       }
       try {
         const r = playEvent(game, eventId, pageIndex);
         this.setLog(
-          `已请求播放事件 #${eventId}（第 ${r.pageIndex + 1} 页，${r.commands} 条命令）`,
+          L("已请求播放事件 #{eventId}（第 {page} 页，{commands} 条命令）", { eventId: eventId, page: r.pageIndex + 1, commands: r.commands }),
           false,
         );
       } catch (error) {
@@ -448,7 +457,7 @@ export default {
       if (page.index !== this.selected.activePageIndex) {
         if (
           !window.confirm(
-            `所选事件页当前未激活。直接执行第 ${page.index + 1} 页的命令？\n建议先使用「满足出现条件」。`,
+            L("所选事件页当前未激活。直接执行第 {page} 页的命令？\n建议先使用「满足出现条件」。", { page: page.index + 1 }),
           )
         ) {
           return;
@@ -471,9 +480,9 @@ export default {
         );
         if (r.snapshot) this.lastSnapshot = r.snapshot;
         const parts = [];
-        if (r.applied.length) parts.push("已修改：" + r.applied.join("；"));
-        if (r.skipped.length) parts.push("未处理：" + r.skipped.join("；"));
-        this.setLog(parts.join(" | ") || "条件已满足，无需修改。", false);
+        if (r.applied.length) parts.push(L("已修改：{list}", { list: r.applied.join("；") }));
+        if (r.skipped.length) parts.push(L("未处理：{list}", { list: r.skipped.join("；") }));
+        this.setLog(parts.join(" | ") || L("条件已满足，无需修改。"), false);
         this.loadCurrentMap();
         if (playAfter) this.playIndex(ev.id, page.index);
       } catch (error) {
@@ -484,7 +493,7 @@ export default {
       const game = getGameWindow();
       const likelyEvents = this.events.filter((ev) => ev.likely);
       if (!likelyEvents.length) {
-        this.setLog("当前地图没有疑似回想事件，可调整回想识别关键词。", false);
+        this.setLog(L("当前地图没有疑似回想事件，可调整回想识别关键词。"), false);
         return;
       }
       const targets = [];
@@ -496,11 +505,10 @@ export default {
         }
       }
       const lockedEvents = likelyEvents.filter((ev) => !ev.unlocked).length;
-      const message =
-        `当前地图共 ${likelyEvents.length} 个疑似回想事件（未解锁 ${lockedEvents} 个，` +
-        `候选事件页 ${targets.length} 个）。\n` +
-        "将满足开关/变量/局部开关条件；道具/角色条件按当前勾选项处理。\n" +
-        "修改会记录快照，执行后可用「恢复条件修改」还原，不会播放事件。\n继续？";
+      const message = L(
+        "当前地图共 {count} 个疑似回想事件（未解锁 {locked} 个，候选事件页 {pages} 个）。\n将满足开关/变量/局部开关条件；道具/角色条件按当前勾选项处理。\n修改会记录快照，执行后可用「恢复条件修改」还原，不会播放事件。\n继续？",
+        { count: likelyEvents.length, locked: lockedEvents, pages: targets.length },
+      );
       if (!window.confirm(message)) return;
       this.busy = true;
       try {
@@ -511,19 +519,25 @@ export default {
         if (r.snapshot) this.lastSnapshot = r.snapshot;
         let text;
         if (r.applied.length) {
-          text =
-            `已处理 ${r.targetEventCount} 个疑似回想事件 / ${r.pageCount} 个事件页，` +
-            `修改 ${r.applied.length} 项（涉及 ${r.modifiedEventIds.length} 个事件）`;
+          text = L(
+            "已处理 {events} 个疑似回想事件 / {pages} 个事件页，修改 {applied} 项（涉及 {modified} 个事件）",
+            {
+              events: r.targetEventCount,
+              pages: r.pageCount,
+              applied: r.applied.length,
+              modified: r.modifiedEventIds.length,
+            },
+          );
         } else if (r.skipped.length) {
-          text = `没有自动修改条件，有 ${r.skipped.length} 项未处理`;
+          text = L("没有自动修改条件，有 {skipped} 项未处理", { skipped: r.skipped.length });
         } else {
-          text = "疑似回想事件的条件均已满足，无需修改。";
+          text = L("疑似回想事件的条件均已满足，无需修改。");
         }
         if (r.skipped.length && r.applied.length) {
-          text += `；未处理 ${r.skipped.length} 项`;
+          text += L("；未处理 {skipped} 项", { skipped: r.skipped.length });
         }
         if (r.skipped.length) {
-          text += `。未处理：${r.skipped.slice(0, 4).join("；")}${r.skipped.length > 4 ? "…" : ""}`;
+          text += L("。未处理：{list}{more}", { list: r.skipped.slice(0, 4).join("；"), more: r.skipped.length > 4 ? "…" : "" });
         }
         this.setLog(text, false);
         this.loadCurrentMap();
@@ -544,7 +558,7 @@ export default {
           this.eventDataById(this.selected.id),
         );
         this.setLog(
-          `已发送传送请求：地图 #${r.mapId} (${r.x}, ${r.y})，位于事件旁。`,
+          L("已发送传送请求：地图 #{mapId} ({x}, {y})，位于事件旁。", { mapId: r.mapId, x: r.x, y: r.y }),
           false,
         );
       } catch (error) {
@@ -561,11 +575,11 @@ export default {
     },
     doPlayCommonEvent(id) {
       const game = getGameWindow();
-      if (!window.confirm(`执行公共事件 #${id}？`)) return;
+      if (!window.confirm(L("执行公共事件 #{id}？", { id: id }))) return;
       try {
         const r = playCommonEvent(game, id);
         this.setLog(
-          `已请求执行公共事件 #${r.commonEventId}（${r.commands} 条命令）`,
+          L("已请求执行公共事件 #{commonEventId}（{commands} 条命令）", { commonEventId: r.commonEventId, commands: r.commands }),
           false,
         );
       } catch (error) {
@@ -579,7 +593,7 @@ export default {
         const r = restoreEventSnapshot(game, this.lastSnapshot);
         this.lastSnapshot = null;
         this.setLog(
-          `已恢复条件修改（${r.restored.length} 项），当前页面刷新。`,
+          L("已恢复条件修改（{count} 项），当前页面刷新。", { count: r.restored.length }),
           false,
         );
         this.loadCurrentMap();
@@ -594,12 +608,12 @@ export default {
       }
       const game = getGameWindow();
       if (!game || !Array.isArray(game.$dataMapInfos)) {
-        this.setLog("请先进入游戏并读取存档。", true);
+        this.setLog(L("请先进入游戏并读取存档。"), true);
         return;
       }
       const runtime = this.cheatRuntime || getFeatureRuntime();
       if (!runtime || !runtime.previews) {
-        this.setLog("地图预览加载器不可用。", true);
+        this.setLog(L("地图预览加载器不可用。"), true);
         return;
       }
       this.scanning = true;
@@ -610,7 +624,11 @@ export default {
         for (let i = 0; i < maps.length; i++) {
           if (this.scanCancel) break;
           const info = maps[i];
-          this.scanProgress = `${i + 1} / ${maps.length} · ${info.name || "地图 #" + info.id}`;
+          this.scanProgress = L("{current} / {total} · {name}", {
+            current: i + 1,
+            total: maps.length,
+            name: info.name || L("地图 #{id}", { id: info.id }),
+          });
           try {
             let dataMap = null;
             if (Number(info.id) === getCurrentMapId(game)) dataMap = game.$dataMap;
@@ -627,7 +645,7 @@ export default {
             if (likely.length) {
               this.scanResults.push({
                 mapId: Number(info.id),
-                name: info.name || `地图 #${info.id}`,
+                name: info.name || L("地图 #{id}", { id: info.id }),
                 count: likely.length,
                 samples: likely.slice(0, 5).map((e) => `#${e.id} ${e.name}`),
               });
@@ -638,8 +656,8 @@ export default {
           }
           await new Promise((resolve) => setTimeout(resolve, 0));
         }
-        if (this.scanCancel) this.setLog("已停止地图扫描。", false);
-        else this.setLog(`扫描完成，共发现 ${this.scanResults.length} 张疑似回想地图。`, false);
+        if (this.scanCancel) this.setLog(L("已停止地图扫描。"), false);
+        else this.setLog(L("扫描完成，共发现 {count} 张疑似回想地图。", { count: this.scanResults.length }), false);
       } finally {
         this.scanning = false;
         this.scanProgress = "";
@@ -648,12 +666,12 @@ export default {
     async jumpToMap(row) {
       const game = getGameWindow();
       if (!game || !game.$gamePlayer) {
-        this.setLog("请先进入游戏并读取存档。", true);
+        this.setLog(L("请先进入游戏并读取存档。"), true);
         return;
       }
       if (Number(row.mapId) === getCurrentMapId(game)) {
         this.loadCurrentMap();
-        this.setLog("当前已在该地图。", false);
+        this.setLog(L("当前已在该地图。"), false);
         return;
       }
       const runtime = this.cheatRuntime || getFeatureRuntime();
@@ -661,7 +679,7 @@ export default {
         const mapData = await runtime.previews.load(row.mapId);
         const r = teleportToMap(game, row.mapId, mapData);
         this.setLog(
-          `已发送传送请求：地图 #${r.mapId} (${r.x}, ${r.y})，到达后点击刷新当前地图。`,
+          L("已发送传送请求：地图 #{mapId} ({x}, {y})，到达后点击刷新当前地图。", { mapId: r.mapId, x: r.x, y: r.y }),
           false,
         );
       } catch (error) {

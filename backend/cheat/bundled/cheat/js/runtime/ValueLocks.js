@@ -1,3 +1,5 @@
+import { L } from "./I18n.js";
+
 const KINDS = [
   "item",
   "weapon",
@@ -648,13 +650,13 @@ export function createValueLocks(game, storage) {
       actor_hp: "HP",
       actor_mp: "MP",
       actor_tp: "TP",
-      actor_level: "等级",
-      actor_exp: "经验",
-      actor_param: "能力",
+      actor_level: L("等级"),
+      actor_exp: L("经验"),
+      actor_param: L("能力"),
       enemy_hp: "HP",
       enemy_mp: "MP",
       enemy_tp: "TP",
-      enemy_param: "能力",
+      enemy_param: L("能力"),
     };
     if (isActorKind(target.kind)) {
       const actorData = game.$dataActors && game.$dataActors[target.actorId];
@@ -663,14 +665,14 @@ export function createValueLocks(game, storage) {
       if (target.kind === "actor_param")
         suffix += " " + (PARAM_LABELS[target.paramId] || "#" + target.paramId);
       if (target.kind === "state")
-        suffix = "状态 #" + target.id + (resolved && resolved.actor && resolved.actor.isStateAffected && resolved.actor.isStateAffected(target.id) ? " (on)" : "");
-      return `角色 #${target.actorId}${name} · ${suffix}`;
+        suffix = L("状态 #{id}", { id: target.id }) + (resolved && resolved.actor && resolved.actor.isStateAffected && resolved.actor.isStateAffected(target.id) ? " (on)" : "");
+      return L("角色 #{actorId}{name} · {suffix}", { actorId: target.actorId, name: name, suffix: suffix });
     }
     if (isEnemyKind(target.kind)) {
       let suffix = kindLabels[target.kind] || target.kind;
       if (target.kind === "enemy_param")
         suffix += " " + (PARAM_LABELS[target.paramId] || "#" + target.paramId);
-      return `敌方槽位 #${target.slot} · ${suffix}`;
+      return L("敌方槽位 #{slot} · {suffix}", { slot: target.slot, suffix: suffix });
     }
     let label =
       target.kind +
@@ -728,7 +730,7 @@ export function createValueLocks(game, storage) {
     }
     if (target.kind === "actor_hp" && Number(entry.value) === 0) {
       entry.warning =
-        "HP 锁定为 0 可能使角色持续处于无法战斗状态；如需锁血请使用大于 0 的值或 God Mode。";
+        L("HP 锁定为 0 可能使角色持续处于无法战斗状态；如需锁血请使用大于 0 的值或 God Mode。");
     }
     entries.set(key(target), entry);
     enforce(entry);

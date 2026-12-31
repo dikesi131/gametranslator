@@ -29,6 +29,12 @@ import { createValueLocks } from "../../backend/cheat/bundled/cheat/js/runtime/V
 import { createDatabaseOverrides } from "../../backend/cheat/bundled/cheat/js/runtime/DatabaseOverrides.js";
 import { NAV_GROUPS } from "../../backend/cheat/bundled/cheat/js/ui/NavigationModule.js";
 import { createFeatureCatalog } from "../../backend/cheat/bundled/cheat/js/ui/FeatureCatalog.js";
+import { L } from "../../backend/cheat/bundled/cheat/js/runtime/I18n.js";
+import { setLocale } from "../../backend/cheat/bundled/cheat/js/i18n/I18n.js";
+
+// 测试环境没有 navigator，上游 detectLocale() 会落到 DEFAULT_LOCALE="en"。
+// 真实玩家的游戏里上游会检测到 zh-CN，这里显式定住语言，断言才和运行时一致。
+setLocale("zh-CN", { persist: false });
 
 function testRecollectionHelpers() {
   const game = {
@@ -1117,6 +1123,122 @@ function testPanelRegistration() {
   console.log("[6] Navigation / feature catalog registration OK");
 }
 
+// 面板文案本地化的两条硬约束：中文必须全部走 L()，且每个 key 都要有英文且占位符一致
+const CHEAT_ROOT = "../../backend/cheat/bundled/cheat/";
+const LOCALIZED_FILES = [
+  "panels/ExtraDatabasePanel.js",
+  "panels/RawDatabasePanel.js",
+  "panels/RecollectionPanel.js",
+  "panels/SaveBackupPanel.js",
+  "panels/ValueLocksPanel.js",
+  "js/runtime/EventActivation.js",
+  "js/runtime/RecollectionHelper.js",
+  "js/runtime/SaveBackupManager.js",
+  "js/runtime/ValueLocks.js",
+];
+const CJK = /[\u3400-\u4dbf\u4e00-\u9fff\u3040-\u30ff]/;
+
+function stripComments(src) {
+  return src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+}
+
+function stringLiterals(src) {
+  const out = [];
+  const re = /(["'`])((?:\\.|(?!\1)[\s\S])*?)\1/g;
+  for (let m = re.exec(src); m; m = re.exec(src)) {
+    out.push({ quote: m[1], text: m[2], before: src.slice(0, m.index).replace(/\s+$/, "") });
+  }
+  return out;
+}
+
+// 面板里用 `// i18n-skip` 注释标注「不是界面文案、不该包 L()」的串：画廊/回想一类是
+// 游戏文本匹配关键词，备份 note 会落盘进 manifest.json。这里把带标记那一行的字面量
+// 收进白名单，免得测试里再维护一份硬编码清单（会和源码漂移）。
+function skippedLiterals(src) {
+  const out = new Set();
+  for (const line of src.split("\n")) {
+    if (!line.includes("i18n-skip")) continue;
+    for (const { text } of stringLiterals(line)) if (CJK.test(text)) out.add(text);
+  }
+  return out;
+}
+
+// Vue 模板整块：块内 {{ L('…') }} 的 key 计入翻译表，剔除后仍有中文才算漏网
+function templateInner(text) {
+  const inner = [];
+  const rest = text.replace(/\bL\(\s*(["'])((?:\\.|(?!\1)[\s\S])*?)\1/g, (_, __, key) => {
+    inner.push(key);
+    return " ";
+  });
+  const left = rest.replace(/<[^>]*>/g, " ").replace(/\{\{[^{}]*\}\}/g, " ");
+  const hit = left.match(/[^<>{}]*[\u3400-\u9fff\u3040-\u30ff][^<>{}]*/);
+  return { inner, leaked: hit ? hit[0].trim() : "" };
+}
+
+function placeholders(text) {
+  return new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]));
+}
+
+function sameSet(a, b) {
+  return a.size === b.size && [...a].every((x) => b.has(x));
+}
+
+async function testPanelLocalization() {
+  const { EN_TABLE } = await import(`${CHEAT_ROOT}js/runtime/I18n.en.js`);
+  assert.ok(EN_TABLE && Object.keys(EN_TABLE).length > 200, "EN_TABLE 条目过少");
+  // 上面从源码文本抽 key，`\n` 还是反斜杠加 n 两个字符；EN_TABLE 的 key 已经求值成真换行。
+  // 统一折算回源码文本形态再比，否则带换行的确认弹窗会既「缺译」又「多余」。
+  // shortcut: 只还原 \n；若以后出现 \" 或 \\ 转义，就改用 AST 求值字符串字面量。
+  const table = new Map(Object.entries(EN_TABLE).map(([k, v]) => [k.replace(/\n/g, "\\n"), v]));
+  const used = new Map();
+  const unwrapped = [];
+  for (const rel of LOCALIZED_FILES) {
+    const raw = fs.readFileSync(new URL(CHEAT_ROOT + rel, import.meta.url), "utf8");
+    const skip = skippedLiterals(raw);
+    for (const { quote, text, before } of stringLiterals(stripComments(raw))) {
+      if (!CJK.test(text)) continue;
+      if (before.endsWith("L(")) {
+        used.set(text, rel);
+        continue;
+      }
+      if (skip.has(text)) continue;
+      if (quote === "`" && /<\/|[{}]/.test(text)) {
+        const { inner, leaked } = templateInner(text);
+        for (const key of inner) used.set(key, rel);
+        if (leaked) unwrapped.push(`${rel}: 模板内「${leaked.slice(0, 40)}」`);
+        continue;
+      }
+      unwrapped.push(`${rel}: ${text.slice(0, 40)}`);
+    }
+  }
+  assert.deepEqual(unwrapped, [], `未包 L() 的中文: ${unwrapped.slice(0, 5).join(" | ")}`);
+  const missing = [...used.keys()].filter((k) => !table.has(k));
+  assert.deepEqual(missing, [], `EN_TABLE 缺 ${missing.length} 条, 例如 ${missing.slice(0, 3).join(" | ")}`);
+  // 运行时 L() 拿到的是求值后的字符串，所以再按求值形态确认一遍真能命中英文。
+  // 用 in 而不是真值判断：量词「个」的英文刻意是空串
+  const evalKey = (k) => k.replace(/\\n/g, "\n"); // 源码文本里的 \n 转义还原成运行时字符串
+  const runtimeMiss = [...used.keys()].filter((k) => !(evalKey(k) in EN_TABLE));
+  assert.deepEqual(runtimeMiss, [], `运行时命不中英文: ${runtimeMiss.length} 条, 例如 ${runtimeMiss.slice(0, 2).join(" | ")}`);
+  const bad = [];
+  for (const [key, en] of table.entries()) {
+    if (!sameSet(placeholders(key), placeholders(en))) bad.push(key.slice(0, 40));
+  }
+  assert.deepEqual(bad, [], `占位符不一致: ${bad.slice(0, 5).join(" | ")}`);
+  const unused = [...table.keys()].filter((k) => !used.has(k));
+  assert.deepEqual(unused, [], `EN_TABLE 有 ${unused.length} 条源码里没用到的 key: ${unused.slice(0, 3).join(" | ")}`);
+  // zh 下必须逐字返回原文（默认行为不能变），切到 en 后必须真的出英文
+  const zhLeak = [...used.keys()].filter((k) => L(evalKey(k)) !== evalKey(k));
+  assert.deepEqual(zhLeak, [], `中文模式被改写: ${zhLeak.slice(0, 3).join(" | ")}`);
+  setLocale("en", { persist: false });
+  try {
+    const notEn = [...used.keys()].filter((k) => CJK.test(L(evalKey(k))));
+    assert.deepEqual(notEn, [], `英文模式仍出中文: ${notEn.slice(0, 3).join(" | ")}`);
+  } finally {
+    setLocale("zh-CN", { persist: false });
+  }
+  console.log(`[7] 面板文案本地化 OK（${used.size} 个 key 全有英文，占位符一致，zh/en 双语实测通过）`);
+}
+
 testRecollectionHelpers();
 testEventActivation();
 testMapRecollectionBatch();
@@ -1124,4 +1246,5 @@ testSaveBackupManager();
 testValueLocks();
 testDatabaseOverrides();
 testPanelRegistration();
+await testPanelLocalization();
 console.log("\n=== CHEAT ENHANCEMENT JS TESTS PASSED ===");
