@@ -81,7 +81,7 @@ def test_run_py_starts():
                         break
                     except Exception:
                         time.sleep(0.4)
-                assert health and b'"ok":true' in health.replace(b" ", b""), health
+                assert health and b'"ok":true' in health, health
                 body = log.read_bytes()
                 assert "请打开浏览器访问".encode() in body, "没有走到中文 print，测试未覆盖到崩点"
                 assert b"UnicodeEncodeError" not in body

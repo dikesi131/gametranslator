@@ -201,7 +201,9 @@ def write_checksums(paths: list[Path]) -> Path:
             digest = hashlib.sha256(path.read_bytes()).hexdigest()
             lines.append(f"{digest}  {path.name}")
     out = BUILD / "SHA256SUMS.txt"
-    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    # newline="\n" 是必须的：Windows 上默认会把 \n 翻成 \r\n，`sha256sum -c` 会拿
+    # "xxx.zip\r" 当文件名去读，报一句误导人的 No such file or directory。
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     print("校验文件:", out)
     return out
 
