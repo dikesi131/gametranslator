@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.1
+
+### English localization (every layer)
+- Backend user-facing messages translate now: `backend/i18n.py` adds `t(text)` keyed by the Chinese source string with a 272-entry English table. The locale comes from `X-GT-Locale` and is applied **before** the token check, so 400/401 bodies are localized too, and `jobs.start_job` copies the request context so background job titles, stages and errors follow the UI language instead of staying Chinese.
+- Frontend: the last unwrapped literals are gone (`api.js` network errors included), and the Element Plus locale is bound to the UI language — pagination labels and empty-table text used to stay Chinese in an English UI.
+- Help page prose moved out of `Help.vue` into `frontend/src/i18n/help/{zh-CN,en}.js`; the component only renders it (Japanese falls back to English). The English version is rewritten for English readers rather than translated sentence by sentence, and keeps all eight section anchors so deep links still work.
+- The in-game enhanced Cheat UI panels are localized: `js/runtime/I18n.js` (`L("中文", params)`) plus a 352-key English table, driven by the **upstream** Cheat UI locale (the Appearance panel selector) rather than a second toggle. Chinese output is byte-identical to before the change.
+- Guards: `tests/test_backend_i18n.py` (AST scan of every `raise` / `HTTPException` / message-shaped dict value, plus live zh/en responses), `testPanelLocalization()` in `tests/js/cheat_enhancements.test.mjs`, and a `--raw` mode for `scripts/check_i18n.mjs` that lists literals not yet wrapped in `t()`.
+
+### Fixes
+- A rollback whose game files changed externally returns **409** (`inject_ops.RollbackConflict`) instead of 400, and `InjectHistoryDialog.vue` branches on the status code instead of matching Chinese message text — that match would have broken as soon as the message translated.
+- Chinese console prints no longer abort the process on a non-CJK Windows console: `run.py`, `backend/main.py` and `scripts/build_release.py` reconfigure stdout/stderr to UTF-8. This was the 0.3.0 release failure (cp1252 `UnicodeEncodeError`) and it would also have killed the packaged `GameTranslator.exe` before uvicorn started.
+- `uv.lock` no longer pins every package to a mainland-China PyPI mirror (`mirrors.aliyun.com`); the registry is `pypi.org` again, with all 535 artifact hashes unchanged. CI was fetching the whole dependency tree through that mirror.
+
 ## 0.3.0
 
 ### License: MIT → BUSL-1.1 (source-available, not OSI open source)

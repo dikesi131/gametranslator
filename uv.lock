@@ -736,7 +736,7 @@ sdist = { url = "https://mirrors.aliyun.com/pypi/packages/fa/02/654a73cbd323970b
 
 [[package]]
 name = "translator"
-version = "0.3.0"
+version = "0.3.1"
 source = { virtual = "." }
 dependencies = [
     { name = "fastapi" },
