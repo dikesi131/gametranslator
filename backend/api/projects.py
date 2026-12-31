@@ -24,6 +24,12 @@ class InjectReq(BaseModel):
     mode: str = "patch"  # patch=改动文件写到 out_dir；game=直接覆盖游戏目录
     out_dir: str | None = None
     options: dict | None = None  # 引擎特定选项（如 Unity: formats/font_ttf/font_names/lang）
+    preview_id: str | None = None  # 复用预览沙箱，避免二次生成
+    background: bool = False  # true 时返回后台任务
+
+
+class RollbackReq(BaseModel):
+    force: bool = False
 
 
 def _stats(pid):
@@ -89,6 +95,7 @@ def get_project(pid: int):
 
 @router.delete("/{pid}")
 def delete_project(pid: int):
+    inject_ops.cleanup_project(pid)
     db.execute("DELETE FROM projects WHERE id=?", (pid,))
     return {"ok": True}
 
@@ -187,14 +194,18 @@ def project_overview(pid: int):
     active = jobs.find_active(pid)
     by_status = stats.get("by_status") or {}
     llm_configured = bool(cfg.get("llm_base_url") and cfg.get("llm_model"))
+    from ..translate.free_web import fallback_enabled, provider_names
+
+    fallback_ready = bool(fallback_enabled(cfg) and provider_names(cfg.get("fallback_providers")))
+    translate_ready = llm_configured or fallback_ready
     tools = bootstrap.detect_tools(cfg)
     if not stats.get("total"):
         next_action = {"kind": "extract", "label": "提取文本", "reason": "项目中还没有文本条目"}
-    elif not llm_configured:
+    elif not translate_ready:
         next_action = {
             "kind": "configure_llm",
             "label": "配置翻译模型",
-            "reason": "尚未配置 LLM Base URL/模型（也可开启免费接口降级）",
+            "reason": "尚未配置 LLM Base URL/模型，且免费接口降级未开启",
         }
     elif stats.get("translated", 0) < stats.get("total", 0):
         next_action = {
@@ -223,6 +234,8 @@ def project_overview(pid: int):
         "latest_inject": latest_op,
         "active_job": active,
         "llm_configured": llm_configured,
+        "fallback_ready": fallback_ready,
+        "translate_ready": translate_ready,
         "external_tools": tools,
         "next_action": next_action,
     }
@@ -236,9 +249,41 @@ def extract_stop(pid: int):
     return {"ok": False}
 
 
+def _run_inject_preview_job(job_id, event, job, pid, req):
+    if event.is_set():
+        return None
+    job["stage"] = "生成沙箱 / 分析文件"
+    return inject_ops.preview_inject(pid, mode=req.mode, out_dir=req.out_dir, options=req.options)
+
+
+def _run_inject_job(job_id, event, job, pid, req):
+    if event.is_set():
+        return None
+    job["stage"] = "备份 / 写入 / 验证"
+    return inject_ops.execute_inject(
+        pid,
+        mode=req.mode,
+        out_dir=req.out_dir,
+        options=req.options,
+        preview_id=req.preview_id,
+    )
+
+
 @router.post("/{pid}/inject/preview")
 def inject_preview(pid: int, req: InjectReq):
     _project_dict(pid)
+    if req.background:
+        try:
+            return jobs.start_job(
+                pid,
+                "inject_preview",
+                "回填预览",
+                _run_inject_preview_job,
+                args=(pid, req),
+                fields={"cancellable": True},
+            )
+        except jobs.ProjectBusyError as exc:
+            raise HTTPException(409, f"该项目已有任务正在运行：{exc.job.get('title')}") from exc
     try:
         return inject_ops.preview_inject(
             pid, mode=req.mode, out_dir=req.out_dir, options=req.options
@@ -254,10 +299,10 @@ def inject_operations(pid: int, limit: int = 20):
 
 
 @router.post("/{pid}/inject/operations/{op_id}/rollback")
-def inject_operation_rollback(pid: int, op_id: int):
+def inject_operation_rollback(pid: int, op_id: int, req: RollbackReq | None = None):
     _project_dict(pid)
     try:
-        return inject_ops.rollback_operation(pid, op_id)
+        return inject_ops.rollback_operation(pid, op_id, force=bool(req and req.force))
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
 
@@ -265,9 +310,25 @@ def inject_operation_rollback(pid: int, op_id: int):
 @router.post("/{pid}/inject")
 def inject(pid: int, req: InjectReq):
     _project_dict(pid)
+    if req.background:
+        try:
+            return jobs.start_job(
+                pid,
+                "inject_execute",
+                "执行回填",
+                _run_inject_job,
+                args=(pid, req),
+                fields={"cancellable": False},
+            )
+        except jobs.ProjectBusyError as exc:
+            raise HTTPException(409, f"该项目已有任务正在运行：{exc.job.get('title')}") from exc
     try:
         return inject_ops.execute_inject(
-            pid, mode=req.mode, out_dir=req.out_dir, options=req.options
+            pid,
+            mode=req.mode,
+            out_dir=req.out_dir,
+            options=req.options,
+            preview_id=req.preview_id,
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc

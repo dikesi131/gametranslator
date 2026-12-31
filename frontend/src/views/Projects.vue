@@ -172,6 +172,13 @@
         <div v-if="injectPreview.errors?.length" class="inject-errors small">
           错误：{{ injectPreview.errors.join('；') }}
         </div>
+        <div v-if="injectPreview.qa_summary" class="muted small" style="margin-top: 6px">
+          QA 摘要：{{ injectPreview.qa_summary.total || 0 }} 个问题
+          <span v-if="injectPreview.qa_summary.by_severity?.error">
+            （错误 {{ injectPreview.qa_summary.by_severity.error }}）
+          </span>
+          · 未翻译 {{ injectPreview.qa_summary.untranslated || 0 }} 条
+        </div>
         <el-table :data="injectPreview.files" size="small" border max-height="220" style="margin-top: 8px">
           <el-table-column prop="path" label="目标文件" min-width="220" />
           <el-table-column label="变更" width="90">
@@ -572,7 +579,9 @@ async function runtimeCoverage() {
 }
 
 function downloadUncovered() {
-  window.open(api.authUrl(`/api/projects/${runtimeProject.value.id}/runtime/coverage?format=csv`), '_blank')
+  api.download(
+    `/api/projects/${runtimeProject.value.id}/runtime/coverage?format=csv`,
+    `project_${runtimeProject.value.id}_uncovered.csv`)
 }
 
 async function loadRuntimeStatus() {
@@ -783,13 +792,47 @@ function injectPayload() {
   return body
 }
 
+function waitTask(jobId, timeoutMs = 10 * 60 * 1000) {
+  return new Promise((resolve, reject) => {
+    const started = Date.now()
+    const timer = setInterval(async () => {
+      try {
+        const j = await api.get(`/api/tasks/${jobId}`)
+        if (j.running) {
+          if (Date.now() - started > timeoutMs) {
+            clearInterval(timer)
+            reject(new Error('任务等待超时，请在后台任务中查看状态'))
+          }
+          return
+        }
+        clearInterval(timer)
+        resolve(j)
+      } catch (e) {
+        clearInterval(timer)
+        reject(e)
+      }
+    }, 600)
+  })
+}
+
 async function doPreview() {
   previewLoading.value = true
   injectPreview.value = null
   try {
-    injectPreview.value = await api.post(
-      `/api/projects/${current.value.id}/inject/preview`, injectPayload())
-    if (injectPreview.value.errors?.length) {
+    const job = await api.post(
+      `/api/projects/${current.value.id}/inject/preview`,
+      { ...injectPayload(), background: true })
+    const done = await waitTask(job.id)
+    if (done.status === 'failed' || done.error) {
+      ElMessage.error(done.error || '预览失败')
+      return
+    }
+    if (done.status === 'cancelled') {
+      ElMessage.info('预览已取消')
+      return
+    }
+    injectPreview.value = done.result
+    if (injectPreview.value?.errors?.length) {
       ElMessage.warning('预览发现错误，请先修复后再执行')
     }
   } catch { /* 已提示 */ } finally {
@@ -803,7 +846,19 @@ async function doInject() {
   }
   injecting.value = true
   try {
-    const r = await api.post(`/api/projects/${current.value.id}/inject`, injectPayload())
+    const job = await api.post(
+      `/api/projects/${current.value.id}/inject`,
+      {
+        ...injectPayload(),
+        preview_id: injectPreview.value?.preview_id,
+        background: true,
+      })
+    const done = await waitTask(job.id)
+    if (done.status === 'failed' || done.error) {
+      ElMessage.error(done.error || '回填失败')
+      return
+    }
+    const r = done.result || {}
     showInject.value = false
     let msg = `写入 ${r.files_written?.length || 0} 个文件 / ${r.entries_applied} 条译文 → ${r.out_dir}`
     const st = r.strategies || {}
@@ -830,7 +885,8 @@ async function doInject() {
 }
 
 function doExport(row, format) {
-  window.open(api.authUrl(`/api/projects/${row.id}/export?format=${format}`), '_blank')
+  const ext = format === 'json' || format === 'mtool' ? 'json' : 'csv'
+  api.download(`/api/projects/${row.id}/export?format=${format}`, `project_${row.id}.${ext}`)
 }
 
 async function remove(row) {

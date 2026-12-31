@@ -1,0 +1,23 @@
+# Changelog
+
+## 0.2.0
+
+### Productization
+- First-run onboarding wizard and external tool detection (`AssetStudioMod`, `Il2CppDumper`, dotnet, RPG Maker installer, bundled Cheat UI).
+- Portable/release build scripts (`scripts/build_release.py`, PyInstaller spec, GitHub Actions template).
+- Unified background task center with progress, cancellation, history and error reporting (translation, media extraction, text extraction, inject preview/execute).
+- Inject preview sandbox, adapter validation, automatic game-file snapshots and one-click rollback history (with force-confirmation if files changed after inject).
+- Cross-engine QA panel: same-as-source, leftover kana, control codes, glossary misses, duplicate source conflicts, length/whitespace warnings, CSV export.
+- Project workflow overview with recommended next action.
+- Local API hardening: per-launch token, localhost Host check, restricted CORS, token no longer accepted in URL query strings; download via authenticated Blob fetch.
+- API key moved out of `config.json`/SQLite into optional keyring (Windows/macOS, or Linux with `GT_SECRET_BACKEND=keyring`) or 0600 `secrets.json` fallback; legacy plaintext keys migrate automatically.
+- Rotating logs, sensitive-info redaction and diagnostics bundle export.
+
+### Cheats / Save editing
+- Bundled Translator Cheat UI enhanced edition (MIT fork of Cheat UI v1.14.1) with recollection/event assistant, unlocked/locked filter, current-map one-click condition satisfy, save backups, extended value locks, extra database editor and raw JSON editor.
+- Offline save numeric editing for Unity Easy Save 3 `.es3` files (strict and lenient formats) with in-place literal replacement and backups.
+
+## 0.1.0
+
+- Initial localization workbench: extract / translate / review / inject for RPG Maker MV/MZ, PGMMV, Unity (Mono/IL2CPP), TyranoScript and Godot PCK.
+- Glossary, translation memory, MTool/CSV/TSV import, media extraction, Hendrix runtime integration.

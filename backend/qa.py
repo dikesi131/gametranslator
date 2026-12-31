@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
+import copy
+import hashlib
+import json
 import re
+import threading
 from collections import Counter, defaultdict
 
 from . import db
+
+_SUMMARY_CACHE: dict[tuple, dict] = {}
+_SUMMARY_LOCK = threading.RLock()
+_SUMMARY_MAX = 64
 
 KANA_RE = re.compile(r"[\u3040-\u309f\u30a0-\u30ff]")
 CONTROL_RE = re.compile(r"\\[A-Za-z]+\[[^\]]*\]|\\[\\$.|!><^]|%[0-9]+[sd]?|<[^<>\s]{1,32}>")
@@ -47,6 +55,14 @@ def analyze(
 ) -> dict:
     settings = db.get_settings()
     skip_kinds = {k.strip() for k in str(settings.get("skip_kinds") or "").split(",") if k.strip()}
+    disabled_rules = {
+        k.strip() for k in str(settings.get("qa_disabled_rules") or "").split(",") if k.strip()
+    }
+    try:
+        max_ratio = float(settings.get("qa_max_length_ratio") or 2.5)
+    except (TypeError, ValueError):
+        max_ratio = 2.5
+    max_ratio = max(1.0, min(max_ratio, 20.0))
     tgt_lang = settings.get("tgt_lang", "简体中文")
     check_kana = not _is_japanese_target(tgt_lang)
     glossary = _glossary_rows(pid)
@@ -67,6 +83,8 @@ def analyze(
     items: list[dict] = []
 
     def add(row, cat: str, sev: str, message: str, detail: str = "") -> None:
+        if cat in disabled_rules:
+            return
         items.append(
             {
                 "entry_id": row["id"],
@@ -115,7 +133,7 @@ def analyze(
             if extra:
                 parts.append("多出 " + " ".join(extra[:8]))
             add(row, "control_mismatch", "error", "控制符/占位符不一致", "；".join(parts))
-        if s_norm and len(t_norm) > max(len(s_norm) * 2.5, len(s_norm) + 24):
+        if s_norm and len(t_norm) > max(len(s_norm) * max_ratio, len(s_norm) + 24):
             add(
                 row,
                 "length_warning",
@@ -185,9 +203,54 @@ def analyze(
     }
 
 
+def _summary_cache_key(pid: int) -> tuple:
+    stats = db.query_one(
+        "SELECT COUNT(*) AS c, COALESCE(MAX(updated_at),'') AS m FROM entries WHERE project_id=?",
+        (pid,),
+    )
+    glossary = db.glossary_for(pid)
+    gl_hash = hashlib.sha256(
+        json.dumps(glossary, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    ).hexdigest()
+    settings = db.get_settings()
+    relevant = {
+        "tgt_lang": settings.get("tgt_lang", ""),
+        "skip_kinds": settings.get("skip_kinds", ""),
+        "qa_disabled_rules": settings.get("qa_disabled_rules", ""),
+        "qa_max_length_ratio": settings.get("qa_max_length_ratio", ""),
+    }
+    return (
+        pid,
+        int(stats["c"]) if stats else 0,
+        str(stats["m"]) if stats else "",
+        gl_hash,
+        json.dumps(relevant, sort_keys=True, ensure_ascii=False),
+    )
+
+
+def clear_summary_cache(pid: int | None = None) -> None:
+    with _SUMMARY_LOCK:
+        if pid is None:
+            _SUMMARY_CACHE.clear()
+        else:
+            for key in [k for k in _SUMMARY_CACHE if k[0] == pid]:
+                _SUMMARY_CACHE.pop(key, None)
+
+
 def summary_counts(pid: int) -> dict:
+    key = _summary_cache_key(pid)
+    with _SUMMARY_LOCK:
+        cached = _SUMMARY_CACHE.get(key)
+        if cached is not None:
+            return copy.deepcopy(cached)
     data = analyze(pid)
-    return data["summary"]
+    summary = data["summary"]
+    with _SUMMARY_LOCK:
+        if len(_SUMMARY_CACHE) >= _SUMMARY_MAX:
+            oldest = next(iter(_SUMMARY_CACHE))
+            _SUMMARY_CACHE.pop(oldest, None)
+        _SUMMARY_CACHE[key] = copy.deepcopy(summary)
+    return summary
 
 
 def to_csv(rows: list[dict]) -> str:

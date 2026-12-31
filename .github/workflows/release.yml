@@ -40,6 +40,30 @@ jobs:
       - run: uv pip install pyinstaller
       - run: cd frontend && npm ci && npm run build
       - run: uv run python scripts/build_release.py --skip-frontend
+      - name: Smoke test portable build
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem build/release/GameTranslator-*-win64.zip | Select-Object -First 1
+          if (-not $zip) { throw "portable zip not found" }
+          $dest = Join-Path $PWD "build/smoke"
+          Expand-Archive -Path $zip.FullName -DestinationPath $dest -Force
+          $exe = Get-ChildItem $dest -Recurse -Filter GameTranslator.exe | Select-Object -First 1
+          if (-not $exe) { throw "GameTranslator.exe not found" }
+          $proc = Start-Process $exe.FullName -ArgumentList "--no-browser","--port","18765" -PassThru -WindowStyle Hidden
+          try {
+            $ok = $false
+            for ($i = 0; $i -lt 40; $i++) {
+              try {
+                $r = Invoke-RestMethod -Uri "http://127.0.0.1:18765/api/health" -TimeoutSec 2
+                if ($r.ok) { $ok = $true; break }
+              } catch { Start-Sleep -Milliseconds 500 }
+            }
+            if (-not $ok) { throw "server health check failed" }
+            $data = Get-ChildItem $exe.DirectoryName -Directory -Filter "data"
+            if (-not $data) { throw "portable data directory was not created" }
+          } finally {
+            if ($proc -and -not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: GameTranslator-windows

@@ -6,26 +6,22 @@ import * as Icons from '@element-plus/icons-vue'
 import 'element-plus/dist/index.css'
 import './style.css'
 import App from './App.vue'
-import Projects from './views/Projects.vue'
-import Library from './views/Library.vue'
-import Workbench from './views/Workbench.vue'
-import Glossary from './views/Glossary.vue'
-import SettingsView from './views/Settings.vue'
-import Help from './views/Help.vue'
+import { t } from './i18n'
 
 const router = createRouter({
   history: createWebHashHistory(),
   routes: [
-    { path: '/', component: Projects },
-    { path: '/library', component: Library },
-    { path: '/project/:id', component: Workbench, props: true },
-    { path: '/glossary', component: Glossary },
-    { path: '/settings', component: SettingsView },
-    { path: '/help', component: Help },
+    { path: '/', component: () => import('./views/Projects.vue') },
+    { path: '/library', component: () => import('./views/Library.vue') },
+    { path: '/project/:id', component: () => import('./views/Workbench.vue'), props: true },
+    { path: '/glossary', component: () => import('./views/Glossary.vue') },
+    { path: '/settings', component: () => import('./views/Settings.vue') },
+    { path: '/help', component: () => import('./views/Help.vue') },
   ],
 })
 
 const app = createApp(App)
+app.config.globalProperties.$t = t
 for (const [name, comp] of Object.entries(Icons)) {
   app.component(name, comp)
 }

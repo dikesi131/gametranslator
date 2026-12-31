@@ -112,7 +112,24 @@ async function rollback(row) {
   }
   busyId.value = row.id
   try {
-    const r = await api.post(`/api/projects/${props.projectId}/inject/operations/${row.id}/rollback`)
+    let r
+    try {
+      r = await api.post(`/api/projects/${props.projectId}/inject/operations/${row.id}/rollback`)
+    } catch (err) {
+      if (!String(err?.message || '').includes('已被修改')) throw err
+      try {
+        await ElMessageBox.confirm(
+          '部分文件在回填后被修改（可能是游戏更新或手动改动）。确定强制回滚到回填前状态？',
+          '强制回滚',
+          { type: 'warning' },
+        )
+      } catch {
+        return
+      }
+      r = await api.post(
+        `/api/projects/${props.projectId}/inject/operations/${row.id}/rollback`,
+        { force: true })
+    }
     ElMessage.success(`已恢复 ${r.restored?.length || 0} 个文件`)
     emit('rolled-back', r)
     await load()

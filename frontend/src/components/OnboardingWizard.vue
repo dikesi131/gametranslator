@@ -1,16 +1,16 @@
 <template>
   <el-dialog
     v-model="visible"
-    title="欢迎使用 Game Translator"
+    :title="$t('onboarding.title')"
     width="700px"
     :close-on-click-modal="false"
     append-to-body
   >
     <el-steps :active="step" finish-status="success" simple style="margin-bottom: 16px">
-      <el-step title="欢迎" />
-      <el-step title="翻译模型" />
-      <el-step title="外部工具" />
-      <el-step title="完成" />
+      <el-step :title="$t('onboarding.step.welcome')" />
+      <el-step :title="$t('onboarding.step.llm')" />
+      <el-step :title="$t('onboarding.step.tools')" />
+      <el-step :title="$t('onboarding.step.done')" />
     </el-steps>
 
     <div v-if="step === 0">
@@ -47,7 +47,7 @@
           <el-input v-model="llm.model" placeholder="如 deepseek-chat / sakura:14b / gpt-4o-mini" />
         </el-form-item>
         <el-form-item label=" ">
-          <el-button :loading="testing" @click="testConnection">测试连接</el-button>
+          <el-button :loading="testing" @click="testConnection">{{ $t('onboarding.test') }}</el-button>
           <span class="muted small" style="margin-left: 8px">可先跳过，稍后在设置页配置</span>
         </el-form-item>
       </el-form>
@@ -88,18 +88,18 @@
     </div>
 
     <div v-else>
-      <el-result icon="success" title="准备就绪" sub-title="接下来可以新建项目：选择游戏目录 → 自动识别引擎 → 提取文本。">
+      <el-result icon="success" :title="$t('onboarding.ready')" sub-title="接下来可以新建项目：选择游戏目录 → 自动识别引擎 → 提取文本。">
         <template #extra>
-          <el-button @click="finish(true)">完成并开始</el-button>
+          <el-button @click="finish(true)">{{ $t('onboarding.start') }}</el-button>
         </template>
       </el-result>
     </div>
 
     <template #footer>
-      <el-button v-if="step < 3" text @click="skip">稍后完成</el-button>
-      <el-button v-if="step > 0" @click="step--">上一步</el-button>
-      <el-button v-if="step < 2" type="primary" @click="step++">下一步</el-button>
-      <el-button v-if="step === 2" type="primary" @click="goFinish">下一步</el-button>
+      <el-button v-if="step < 3" text @click="skip">{{ $t('onboarding.skip') }}</el-button>
+      <el-button v-if="step > 0" @click="step--">{{ $t('onboarding.prev') }}</el-button>
+      <el-button v-if="step < 2" type="primary" @click="step++">{{ $t('onboarding.next') }}</el-button>
+      <el-button v-if="step === 2" type="primary" @click="goFinish">{{ $t('onboarding.next') }}</el-button>
     </template>
   </el-dialog>
 </template>

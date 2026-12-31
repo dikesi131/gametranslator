@@ -6,12 +6,12 @@
       </el-button>
     </el-badge>
 
-    <el-drawer v-model="drawer" title="后台任务" size="440px" append-to-body>
+    <el-drawer v-model="drawer" :title="$t('tasks.title')" size="440px" append-to-body>
       <div class="task-head">
-        <span class="muted small">运行中 {{ activeJobs.length }} 个 · 最近 {{ jobs.length }} 个</span>
-        <el-button size="small" text @click="poll">刷新</el-button>
+        <span class="muted small">{{ $t('tasks.running', { count: activeJobs.length, total: jobs.length }) }}</span>
+        <el-button size="small" text @click="poll">{{ $t('tasks.refresh') }}</el-button>
       </div>
-      <div v-if="!jobs.length" class="muted small">暂无任务</div>
+      <div v-if="!jobs.length" class="muted small">{{ $t('tasks.empty') }}</div>
       <div v-for="job in jobs" :key="job.id" class="task-item">
         <div class="task-title">
           <b>{{ job.title || job.kind }}</b>
@@ -32,8 +32,8 @@
         <div v-if="job.error" class="err small">{{ job.error }}</div>
         <div class="task-foot">
           <span class="muted small">{{ job.started_at || job.created_at || '' }}</span>
-          <el-button v-if="job.running" size="small" type="danger" plain @click="cancel(job)">
-            取消
+          <el-button v-if="job.running && job.cancellable !== false" size="small" type="danger" plain @click="cancel(job)">
+            {{ $t('tasks.cancel') }}
           </el-button>
         </div>
       </div>
@@ -45,6 +45,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
+import { t } from '../i18n'
 
 const drawer = ref(false)
 const jobs = ref([])
@@ -55,11 +56,11 @@ const activeJobs = computed(() => jobs.value.filter((j) => j.running))
 
 function statusLabel(status) {
   return {
-    queued: '排队中',
-    running: '运行中',
-    succeeded: '已完成',
-    failed: '失败',
-    cancelled: '已取消',
+    queued: t('tasks.queued'),
+    running: t('tasks.runningOne'),
+    succeeded: t('tasks.succeeded'),
+    failed: t('tasks.failed'),
+    cancelled: t('tasks.cancelled'),
   }[status] || status
 }
 function statusType(status) {

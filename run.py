@@ -28,7 +28,7 @@ def main():
 
     import uvicorn
 
-    url = f"http://127.0.0.1:{port}/?token={quote(token)}"
+    url = f"http://127.0.0.1:{port}/#/?token={quote(token)}"
     if open_browser:
         threading.Timer(1.2, lambda: webbrowser.open(url)).start()
     else:

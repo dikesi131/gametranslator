@@ -132,7 +132,7 @@ async function reload(start = 0) {
 
 function exportCsv() {
   const url = `/api/projects/${props.projectId}/qa/export?${query()}`
-  window.open(api.authUrl(url), '_blank')
+  api.download(url, `project_${props.projectId}_qa.csv`)
 }
 
 watch(() => props.modelValue, (open) => {

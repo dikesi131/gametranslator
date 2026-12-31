@@ -1,11 +1,12 @@
 <template>
   <div>
     <div class="page-head">
-      <h2>设置</h2>
+      <h2>{{ $t('settings.title') }}</h2>
       <div>
-        <el-button @click="openOnboarding">首次启动向导</el-button>
-        <el-button :loading="testing" @click="test">测试连接</el-button>
-        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+        <el-button @click="openOnboarding">{{ $t('settings.wizard') }}</el-button>
+        <el-button @click="exportDiagnostics">{{ $t('settings.diagnostics') }}</el-button>
+        <el-button :loading="testing" @click="test">{{ $t('settings.test') }}</el-button>
+        <el-button type="primary" :loading="saving" @click="save">{{ $t('settings.save') }}</el-button>
       </div>
     </div>
 
@@ -110,6 +111,27 @@
     </el-card>
 
     <el-card shadow="never" style="max-width: 860px; margin-top: 12px">
+      <template #header>质量检查（QA）</template>
+      <el-form label-width="130px">
+        <el-form-item label="禁用的检查">
+          <el-checkbox-group v-model="form.qa_disabled_rules">
+            <el-checkbox value="same_as_source">译文与原文相同</el-checkbox>
+            <el-checkbox value="kana_left">残留日文假名</el-checkbox>
+            <el-checkbox value="control_mismatch">控制符/占位符不一致</el-checkbox>
+            <el-checkbox value="glossary_miss">术语表未应用</el-checkbox>
+            <el-checkbox value="duplicate_conflict">同原文多译法</el-checkbox>
+            <el-checkbox value="length_warning">译文异常增长</el-checkbox>
+            <el-checkbox value="whitespace_warning">首尾空白异常</el-checkbox>
+          </el-checkbox-group>
+        </el-form-item>
+        <el-form-item label="长度告警倍数">
+          <el-input-number v-model="form.qa_max_length_ratio" :min="1" :max="20" :step="0.5" />
+          <span class="muted small" style="margin-left: 8px">译文超过原文该倍数时提示（默认 2.5）</span>
+        </el-form-item>
+      </el-form>
+    </el-card>
+
+    <el-card shadow="never" style="max-width: 860px; margin-top: 12px">
       <template #header>引擎工具</template>
       <el-form label-width="130px">
         <el-form-item label="AssetStudioMod">
@@ -177,6 +199,8 @@ const form = ref({
   hendrix_name_window_path: '',
   cheat_package_path: '',
   system_prompt: '',
+  qa_disabled_rules: [],
+  qa_max_length_ratio: 2.5,
 })
 const defaultPrompt = ref('')
 const saving = ref(false)
@@ -242,6 +266,10 @@ function openOnboarding() {
   window.dispatchEvent(new CustomEvent('gt-open-onboarding'))
 }
 
+function exportDiagnostics() {
+  api.download('/api/diagnostics/export', 'translator-diagnostics.zip')
+}
+
 function clearApiKey() {
   clearApiKeyRequested.value = true
   apiKeySet.value = false
@@ -254,6 +282,7 @@ function settingsPayload() {
   const payload = {
     ...form.value,
     skip_kinds: (form.value.skip_kinds || []).join(','),
+    qa_disabled_rules: (form.value.qa_disabled_rules || []).join(','),
     fallback_enabled: form.value.fallback_enabled ? '1' : '0',
     fallback_providers: (form.value.fallback_providers || []).join(','),
   }
@@ -316,10 +345,14 @@ onMounted(async () => {
   apiKeyMasked.value = cfg.llm_api_key_masked || ''
   secretStorage.value = cfg.secret_storage || 'file'
   for (const k of Object.keys(form.value)) {
-    if (k === 'skip_kinds' || k === 'fallback_enabled' || k === 'fallback_providers' || k === 'llm_api_key') continue
-    if (cfg[k] !== undefined && cfg[k] !== '') form.value[k] = k === 'llm_temperature' || k === 'batch_size' || k === 'concurrency' ? Number(cfg[k]) : cfg[k]
+    if (k === 'skip_kinds' || k === 'qa_disabled_rules' || k === 'fallback_enabled' || k === 'fallback_providers' || k === 'llm_api_key') continue
+    if (cfg[k] !== undefined && cfg[k] !== '') {
+      form.value[k] = ['llm_temperature', 'batch_size', 'concurrency', 'qa_max_length_ratio'].includes(k)
+        ? Number(cfg[k]) : cfg[k]
+    }
   }
   form.value.skip_kinds = (cfg.skip_kinds || '').split(',').map((s) => s.trim()).filter(Boolean)
+  form.value.qa_disabled_rules = (cfg.qa_disabled_rules || '').split(',').map((s) => s.trim()).filter(Boolean)
   form.value.fallback_enabled = cfg.fallback_enabled !== '0'
   form.value.fallback_providers = (cfg.fallback_providers || 'bing,mymemory,google')
     .split(',').map((s) => s.trim()).filter(Boolean)

@@ -12,6 +12,7 @@ from . import __version__, db, local_auth, paths
 from .api import (
     bootstrap,
     cheat,
+    diagnostics,
     entries,
     fs,
     glossary,
@@ -30,11 +31,26 @@ from .api import settings as settings_api
 
 @asynccontextmanager
 async def lifespan(app):
+    from . import logging_config
+
+    moved = paths.migrate_legacy_layout()
+    if moved:
+        print(f"[paths] 已迁移旧版数据 {len(moved)} 项")
+    logging_config.setup_logging()
     db.init_db()
+    from . import logging_config as _logging
+
+    _logging.get_logger().info("application started version=%s", __version__)
     restored = db.seed_settings_from_file()
     if restored:
         print(f"[settings] 已从 config.json 恢复 {restored} 项设置")
     yield
+    try:
+        from . import inject_ops
+
+        inject_ops.cleanup_previews()
+    except Exception:
+        pass
 
 
 app = FastAPI(title="GameTranslator", version=__version__, lifespan=lifespan)
@@ -64,7 +80,7 @@ async def local_guard(request: Request, call_next):
         and request.url.path.startswith("/api/")
         and request.url.path != "/api/health"
     ):
-        token = request.headers.get("x-gt-token") or request.query_params.get("token") or ""
+        token = request.headers.get("x-gt-token") or ""
         if not local_auth.token_matches(token):
             return JSONResponse({"detail": "缺少或无效的本地访问令牌"}, status_code=401)
     return await call_next(request)
@@ -85,6 +101,7 @@ app.include_router(settings_api.router)
 app.include_router(bootstrap.router)
 app.include_router(qa.router)
 app.include_router(tasks.router)
+app.include_router(diagnostics.router)
 
 
 @app.get("/api/health")

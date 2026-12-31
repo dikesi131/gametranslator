@@ -1,6 +1,7 @@
-"""条目浏览、筛选、单条/批量编辑、统计。"""
+"""条目浏览、筛选、单条/批量编辑、统计、上下文/建议与查找替换。"""
 
 import json
+import re
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -91,6 +92,218 @@ def filters(pid: int):
 class EntryPatch(BaseModel):
     translation: str | None = None
     status: str | None = None
+
+
+class ReplaceReq(BaseModel):
+    query: str
+    replacement: str = ""
+    field: str = "translation"  # translation | source
+    entry_ids: list[int] | None = None
+    kind: str | None = None
+    file: str | None = None
+    status: str | None = None
+    q: str | None = None
+    translated_only: bool = False
+    use_regex: bool = False
+    case_sensitive: bool = True
+    expected_count: int | None = None
+
+
+def _entry_public(row: dict) -> dict:
+    row = dict(row)
+    try:
+        row["context"] = json.loads(row.get("context") or "{}")
+    except ValueError:
+        row["context"] = {}
+    return row
+
+
+@router.get("/projects/{pid}/entries/{eid}/context")
+def entry_context(pid: int, eid: int, radius: int = 2):
+    row = db.query_one("SELECT * FROM entries WHERE id=? AND project_id=?", (eid, pid))
+    if not row:
+        raise HTTPException(404, "条目不存在")
+    radius = max(1, min(int(radius or 2), 10))
+    file = row["file"]
+    before = db.query(
+        """SELECT * FROM entries WHERE project_id=? AND file=? AND id<?
+           ORDER BY id DESC LIMIT ?""",
+        (pid, file, eid, radius),
+    )
+    after = db.query(
+        """SELECT * FROM entries WHERE project_id=? AND file=? AND id>?
+           ORDER BY id ASC LIMIT ?""",
+        (pid, file, eid, radius),
+    )
+    before.reverse()
+    return {
+        "entry": _entry_public(row),
+        "before": [_entry_public(r) for r in before],
+        "after": [_entry_public(r) for r in after],
+    }
+
+
+@router.get("/projects/{pid}/entries/{eid}/suggestions")
+def entry_suggestions(pid: int, eid: int):
+    row = db.query_one("SELECT * FROM entries WHERE id=? AND project_id=?", (eid, pid))
+    if not row:
+        raise HTTPException(404, "条目不存在")
+    source = str(row["source"] or "")
+    glossary = []
+    for term in db.glossary_for(pid):
+        g_term = str(term.get("term") or "")
+        g_tr = str(term.get("translation") or "")
+        if g_term and g_tr and g_term in source:
+            glossary.append({"term": g_term, "translation": g_tr, "note": term.get("note") or ""})
+    tm_exact = db.get_tm(source) or ""
+    others = db.query(
+        """SELECT translation, status, COUNT(*) AS c FROM entries
+           WHERE project_id=? AND source=? AND translation!='' AND id!=?
+           GROUP BY translation, status ORDER BY c DESC LIMIT 10""",
+        (pid, source, eid),
+    )
+    return {
+        "entry_id": eid,
+        "glossary": glossary[:30],
+        "tm_exact": tm_exact,
+        "same_source": others,
+    }
+
+
+def _replace_filter(pid: int, req: ReplaceReq) -> tuple[str, list]:
+    where = ["e.project_id=?"]
+    args: list = [pid]
+    if req.entry_ids:
+        ids = [int(x) for x in req.entry_ids]
+        if not ids:
+            return "0", []
+        marks = ",".join("?" * len(ids))
+        where.append(f"e.id IN ({marks})")
+        args.extend(ids)
+    if req.kind:
+        where.append("e.kind=?")
+        args.append(req.kind)
+    if req.file:
+        where.append("e.file=?")
+        args.append(req.file)
+    if req.status:
+        where.append("e.status=?")
+        args.append(req.status)
+    if req.translated_only:
+        where.append("e.translation!=''")
+    if req.q:
+        where.append("(e.source LIKE ? OR e.translation LIKE ?)")
+        args.extend(["%" + req.q + "%", "%" + req.q + "%"])
+    return " AND ".join(where), args
+
+
+def _compile_replace(req: ReplaceReq):
+    if not req.query:
+        raise HTTPException(400, "查找内容不能为空")
+    if req.field not in ("translation", "source"):
+        raise HTTPException(400, "field 只能是 translation 或 source")
+    if req.use_regex:
+        flags = 0 if req.case_sensitive else re.IGNORECASE
+        try:
+            pattern = re.compile(req.query, flags)
+        except re.error as exc:
+            raise HTTPException(400, f"正则表达式错误: {exc}") from exc
+
+        def apply_regex(text):
+            try:
+                new, n = pattern.subn(req.replacement, text)
+            except re.error as exc:
+                raise HTTPException(400, f"替换表达式错误: {exc}") from exc
+            return new if n else None
+
+        return apply_regex
+    if req.case_sensitive:
+
+        def apply_case(text):
+            return text.replace(req.query, req.replacement) if req.query in text else None
+
+        return apply_case
+    pattern = re.compile(re.escape(req.query), re.IGNORECASE)
+
+    def apply_ci(text):
+        return pattern.sub(lambda _m: req.replacement, text)
+
+    return apply_ci
+
+
+def _replace_scan(pid: int, req: ReplaceReq, apply_func, limit: int | None = None):
+    where, args = _replace_filter(pid, req)
+    if where == "0":
+        rows = []
+    else:
+        rows = db.query(f"SELECT e.* FROM entries e WHERE {where} ORDER BY e.id", tuple(args))
+    matches = []
+    for row in rows:
+        field = req.field
+        text = str(row.get(field) or "")
+        new_text = apply_func(text)
+        if new_text is None or new_text == text:
+            continue
+        matches.append((row, new_text))
+        if limit is not None and len(matches) >= limit:
+            break
+    return matches
+
+
+@router.post("/projects/{pid}/replace/preview")
+def replace_preview(pid: int, req: ReplaceReq):
+    if not db.query_one("SELECT id FROM projects WHERE id=?", (pid,)):
+        raise HTTPException(404, "项目不存在")
+    apply_func = _compile_replace(req)
+    # 先完整计数，避免 limit 影响预览数量
+    matches = _replace_scan(pid, req, apply_func, limit=None)
+    samples = []
+    for row, new_text in matches[:50]:
+        old = str(row.get(req.field) or "")
+        samples.append(
+            {
+                "entry_id": row["id"],
+                "kind": row["kind"],
+                "file": row["file"],
+                "json_path": row["json_path"],
+                "before": old[:500],
+                "after": new_text[:500],
+            }
+        )
+    return {"count": len(matches), "samples": samples}
+
+
+@router.post("/projects/{pid}/replace")
+def replace_apply(pid: int, req: ReplaceReq):
+    if not db.query_one("SELECT id FROM projects WHERE id=?", (pid,)):
+        raise HTTPException(404, "项目不存在")
+    apply_func = _compile_replace(req)
+    matches = _replace_scan(pid, req, apply_func, limit=None)
+    if req.expected_count is not None and int(req.expected_count) != len(matches):
+        raise HTTPException(
+            409,
+            f"匹配数量已变化（预览 {req.expected_count}，当前 {len(matches)}），请重新预览",
+        )
+    if not matches:
+        return {"updated": 0, "count": 0}
+    ts = db.now()
+    conn = db.get_conn()
+    with conn:
+        for row, new_text in matches:
+            if req.field == "translation":
+                status = row["status"]
+                if not new_text.strip():
+                    status = "new"
+                conn.execute(
+                    "UPDATE entries SET translation=?, status=?, updated_at=? WHERE id=?",
+                    (new_text, status, ts, row["id"]),
+                )
+            else:
+                conn.execute(
+                    "UPDATE entries SET source=?, updated_at=? WHERE id=?",
+                    (new_text, ts, row["id"]),
+                )
+    return {"updated": len(matches), "count": len(matches)}
 
 
 @router.patch("/entries/{eid}")

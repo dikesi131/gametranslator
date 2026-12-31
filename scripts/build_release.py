@@ -66,7 +66,14 @@ def build_source_release() -> Path:
     if stage.exists():
         shutil.rmtree(stage)
     stage.mkdir(parents=True)
-    for name in ("run.py", "pyproject.toml", "uv.lock", ".python-version", "LICENSE"):
+    for name in (
+        "run.py",
+        "pyproject.toml",
+        "uv.lock",
+        ".python-version",
+        "LICENSE",
+        "CHANGELOG.md",
+    ):
         shutil.copy2(ROOT / name, stage / name)
     for name in ("README.md", "README_zh.md"):
         shutil.copy2(ROOT / name, stage / name)
@@ -122,9 +129,11 @@ def build_bundle() -> Path | None:
         ROOT / "LICENSE",
         ROOT / "README_zh.md",
         ROOT / "README.md",
+        ROOT / "CHANGELOG.md",
     ):
         if extra.is_file():
             shutil.copy2(extra, app_dir / extra.name)
+    verify_bundle(app_dir)
     # 便携模式标记：数据放在程序同级 data/ 目录，升级覆盖不会丢用户数据
     (app_dir / "portable.flag").write_text(
         "portable mode: data stored next to executable\n", encoding="utf-8"
@@ -150,6 +159,32 @@ def build_bundle() -> Path | None:
     zip_dir(app_dir, zip_path, f"GameTranslator-{VERSION}")
     print("便携包:", zip_path)
     return zip_path
+
+
+def verify_bundle(app_dir: Path) -> None:
+    required = [
+        app_dir / "_internal" / "frontend" / "dist" / "index.html",
+        app_dir / "_internal" / "backend" / "cheat" / "bundled" / "cheat" / "init" / "import.js",
+        app_dir / "_internal" / "backend" / "cheat" / "vendor" / "install_rpgmaker_tools.py",
+        app_dir / "_internal" / "backend" / "cheat" / "bundled" / "LICENSE-CheatUI.txt",
+        app_dir / "_internal" / "backend" / "cheat" / "bundled" / "UPSTREAM.md",
+        app_dir / "LICENSE",
+    ]
+    # PyInstaller 6 onedir puts datas under _internal；兼容旧版平铺布局
+    missing = []
+    for path in required:
+        if path.is_file():
+            continue
+        fallback = (
+            app_dir / path.relative_to(app_dir / "_internal") if "_internal" in path.parts else path
+        )
+        if not fallback.is_file():
+            missing.append(str(path.relative_to(app_dir)))
+    if missing:
+        raise SystemExit("便携包缺少必要资源: " + ", ".join(missing))
+    for forbidden in ("config.json", "secrets.json", "data/translator.db"):
+        if (app_dir / forbidden).exists() or (app_dir / "_internal" / forbidden).exists():
+            raise SystemExit(f"便携包不应包含运行时敏感文件: {forbidden}")
 
 
 def write_checksums(paths: list[Path]) -> Path:

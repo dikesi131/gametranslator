@@ -146,6 +146,11 @@ def init_db():
     conn = get_conn()
     conn.executescript(SCHEMA)
     _migrate(conn)
+    # 上次进程异常退出时仍在运行的记录标记为中断
+    conn.execute(
+        "UPDATE inject_operations SET status='interrupted', finished_at=? WHERE status='running'",
+        (datetime.now().astimezone().isoformat(timespec="seconds"),),
+    )
     conn.commit()
     migrate_legacy_secrets()
 
@@ -238,6 +243,11 @@ DEFAULT_SETTINGS = {
     "cheat_package_path": "",
     # 首次启动向导完成版本（0 表示尚未完成）
     "onboarding_version": "0",
+    # 每个项目保留的直接覆盖回填备份份数
+    "inject_backup_keep": "10",
+    # QA 规则：禁用的检查分类（逗号分隔）与译文长度告警倍数
+    "qa_disabled_rules": "",
+    "qa_max_length_ratio": "2.5",
 }
 
 

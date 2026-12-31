@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -96,3 +97,39 @@ def app_version() -> str:
     from . import __version__
 
     return __version__
+
+
+def _copy_missing(src: Path, dest: Path, moved: list[str]) -> None:
+    if not src.is_file() or dest.exists():
+        return
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, dest)
+    moved.append(f"{src} -> {dest}")
+
+
+def migrate_legacy_layout(legacy_root=None) -> list[str]:
+    """冻结版从旧布局（exe 同级 config/secrets/data）迁移到新版数据目录，不覆盖已有数据。"""
+    moved: list[str] = []
+    if legacy_root is not None:
+        roots = [Path(legacy_root)]
+    elif is_frozen():
+        roots = [Path(sys.executable).resolve().parent]
+    else:
+        return moved
+    target = data_root()
+    target.mkdir(parents=True, exist_ok=True)
+    for root in roots:
+        if root.resolve() == target.resolve():
+            continue
+        for name in ("config.json", "secrets.json"):
+            _copy_missing(root / name, target / name, moved)
+        _copy_missing(root / "data" / "translator.db", target / "translator.db", moved)
+        _copy_missing(root / "translator.db", target / "translator.db", moved)
+        # 旧 config 可能在 translator/ 子目录布局中
+        _copy_missing(root / "translator" / "config.json", target / "config.json", moved)
+        _copy_missing(
+            root / "translator" / "data" / "translator.db",
+            target / "translator.db",
+            moved,
+        )
+    return moved

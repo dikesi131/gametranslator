@@ -2,7 +2,7 @@
   <el-card shadow="never" class="overview-card" v-loading="loading">
     <template #header>
       <div class="overview-head">
-        <b>项目流程</b>
+        <b>{{ $t('overview.title') }}</b>
         <el-button size="small" text :loading="loading" @click="load">刷新</el-button>
       </div>
     </template>
@@ -10,12 +10,12 @@
     <div v-if="data" class="overview-body">
       <div class="step-grid">
         <div class="step-box" :class="{ done: data.stats?.total > 0 }">
-          <div class="step-title">1. 提取</div>
+          <div class="step-title">{{ $t('overview.step.extract') }}</div>
           <div class="muted small">共 {{ data.stats?.total || 0 }} 条文本</div>
           <el-button size="small" text type="primary" @click="$emit('action', 'extract')">重新提取</el-button>
         </div>
         <div class="step-box" :class="{ done: data.stats?.total && data.stats?.translated >= data.stats?.total }">
-          <div class="step-title">2. 翻译</div>
+          <div class="step-title">{{ $t('overview.step.translate') }}</div>
           <div class="muted small">
             已译 {{ data.stats?.translated || 0 }} / {{ data.stats?.total || 0 }}
             · 机翻待校 {{ data.stats?.by_status?.mt || 0 }}
@@ -24,12 +24,12 @@
           <el-button size="small" text type="primary" @click="$emit('action', 'translate')">去翻译</el-button>
         </div>
         <div class="step-box" :class="{ done: !data.stats?.by_status?.mt && data.stats?.translated >= data.stats?.total && data.stats?.total > 0 }">
-          <div class="step-title">3. 校对</div>
+          <div class="step-title">{{ $t('overview.step.review') }}</div>
           <div class="muted small">已翻 {{ data.stats?.by_status?.done || 0 }} · 已校对 {{ data.stats?.by_status?.reviewed || 0 }}</div>
           <el-button size="small" text type="primary" @click="$emit('action', 'review')">查看机翻</el-button>
         </div>
         <div class="step-box" :class="{ done: data.qa_summary?.total === 0 }">
-          <div class="step-title">4. 质量检查</div>
+          <div class="step-title">{{ $t('overview.step.qa') }}</div>
           <div class="muted small">
             {{ data.qa_summary?.total || 0 }} 个问题
             <template v-if="data.qa_summary?.by_severity?.error"> · 错误 {{ data.qa_summary.by_severity.error }}</template>
@@ -37,7 +37,7 @@
           <el-button size="small" text type="primary" @click="$emit('action', 'qa')">打开 QA</el-button>
         </div>
         <div class="step-box" :class="{ done: data.latest_inject?.status === 'succeeded' }">
-          <div class="step-title">5. 回填</div>
+          <div class="step-title">{{ $t('overview.step.inject') }}</div>
           <div class="muted small">
             <template v-if="data.latest_inject">
               最近：{{ data.latest_inject.status }}

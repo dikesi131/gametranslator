@@ -60,9 +60,10 @@
             </el-dropdown-menu>
           </template>
         </el-dropdown>
-        <el-button @click="showQa = true">质量检查</el-button>
-        <el-button @click="showInjectHistory = true">回填记录</el-button>
-        <el-button @click="exportCsv">导出 CSV</el-button>
+        <el-button @click="openReplace">{{ $t('workbench.replace') }}</el-button>
+        <el-button @click="showQa = true">{{ $t('workbench.qa') }}</el-button>
+        <el-button @click="showInjectHistory = true">{{ $t('workbench.history') }}</el-button>
+        <el-button @click="exportCsv">{{ $t('workbench.exportCsv') }}</el-button>
       </div>
 
       <!-- 条目表 -->
@@ -109,6 +110,11 @@
             </el-select>
           </template>
         </el-table-column>
+        <el-table-column label="详情" width="72" fixed="right">
+          <template #default="{ row }">
+            <el-button size="small" text type="primary" @click="openEntryDetail(row)">上下文</el-button>
+          </template>
+        </el-table-column>
       </el-table>
 
       <el-pagination class="pager" layout="total, sizes, prev, pager, next, jumper"
@@ -137,7 +143,108 @@
       <p v-if="job?.error" class="err small">任务错误: {{ job.error }}</p>
       <template #footer>
         <el-button v-if="job?.running" type="danger" @click="stopJob">停止</el-button>
-        <el-button v-else type="primary" @click="closeJob">完成</el-button>
+        <template v-else>
+          <el-button v-if="job?.failed" type="warning" @click="retryFailed">重试失败项（{{ job.failed }}）</el-button>
+          <el-button type="primary" @click="closeJob">完成</el-button>
+        </template>
+      </template>
+    </el-dialog>
+
+    <el-drawer v-model="detailOpen" title="条目上下文与建议" size="440px" append-to-body>
+      <div v-if="detailLoading" class="muted small">加载中…</div>
+      <div v-else-if="detailContext">
+        <div class="context-block">
+          <div class="muted small">{{ detailContext.entry.kind }} · {{ detailContext.entry.file }}</div>
+          <div class="muted small path">{{ detailContext.entry.json_path }}</div>
+          <div class="ctx-label">原文</div>
+          <div class="ctx-text">{{ detailContext.entry.source }}</div>
+          <div class="ctx-label">译文</div>
+          <div class="ctx-text">{{ detailContext.entry.translation || '（空）' }}</div>
+          <div v-if="ctxEntries.length" class="muted small" style="margin-top: 6px">
+            上下文：{{ ctxEntries.map(([k, v]) => `${k}=${v}`).join(' · ') }}
+          </div>
+        </div>
+
+        <el-divider content-position="left">术语表建议</el-divider>
+        <div v-if="detailSuggestions?.glossary?.length">
+          <div v-for="g in detailSuggestions.glossary" :key="g.term" class="suggest-row">
+            <span><b>{{ g.term }}</b> → {{ g.translation }}</span>
+            <span>
+              <el-button size="small" text type="primary" @click="applySuggestion(g.translation, false)">替换</el-button>
+              <el-button size="small" text @click="applySuggestion(g.translation, true)">追加</el-button>
+            </span>
+          </div>
+        </div>
+        <div v-else class="muted small">没有命中的术语</div>
+
+        <el-divider content-position="left">翻译记忆 / 同原文译法</el-divider>
+        <div v-if="detailSuggestions?.tm_exact" class="suggest-row">
+          <span>TM：{{ detailSuggestions.tm_exact }}</span>
+          <el-button size="small" text type="primary" @click="applySuggestion(detailSuggestions.tm_exact, false)">替换</el-button>
+        </div>
+        <div v-for="s in detailSuggestions?.same_source || []" :key="s.translation" class="suggest-row">
+          <span>{{ s.translation }} <span class="muted small">（{{ s.c }} 次 · {{ s.status }}）</span></span>
+          <el-button size="small" text type="primary" @click="applySuggestion(s.translation, false)">使用</el-button>
+        </div>
+        <div v-if="!detailSuggestions?.tm_exact && !(detailSuggestions?.same_source || []).length" class="muted small">
+          暂无翻译记忆或同原文译法
+        </div>
+
+        <el-divider content-position="left">前后文</el-divider>
+        <div v-for="e in detailContext.before || []" :key="'b' + e.id" class="neighbor-item muted small">
+          #{{ e.id }} · {{ e.source }}
+        </div>
+        <div class="neighbor-item neighbor-current">
+          #{{ detailContext.entry.id }} · {{ detailContext.entry.source }}
+        </div>
+        <div v-for="e in detailContext.after || []" :key="'a' + e.id" class="neighbor-item muted small">
+          #{{ e.id }} · {{ e.source }}
+        </div>
+      </div>
+    </el-drawer>
+
+    <el-dialog v-model="showReplace" title="查找替换" width="640px" append-to-body>
+      <el-form label-width="90px" size="small">
+        <el-form-item label="查找内容">
+          <el-input v-model="replaceForm.query" placeholder="要查找的文本或正则" />
+        </el-form-item>
+        <el-form-item label="替换为">
+          <el-input v-model="replaceForm.replacement" placeholder="替换后的文本（可空）" />
+        </el-form-item>
+        <el-form-item label="范围与字段">
+          <el-space wrap>
+            <el-select v-model="replaceForm.scope" style="width: 150px">
+              <el-option label="当前页" value="page" />
+              <el-option label="当前筛选结果" value="filter" />
+              <el-option label="全部项目" value="all" />
+            </el-select>
+            <el-select v-model="replaceForm.field" style="width: 110px">
+              <el-option label="译文" value="translation" />
+              <el-option label="原文" value="source" />
+            </el-select>
+            <el-checkbox v-model="replaceForm.use_regex">正则</el-checkbox>
+            <el-checkbox v-model="replaceForm.case_sensitive">区分大小写</el-checkbox>
+            <el-checkbox v-model="replaceForm.translated_only">仅已有译文</el-checkbox>
+          </el-space>
+        </el-form-item>
+      </el-form>
+      <el-alert
+        v-if="replacePreview"
+        type="info"
+        :closable="false"
+        :title="`预览匹配 ${replacePreview.count} 条`"
+      />
+      <el-table v-if="replacePreview?.samples?.length" :data="replacePreview.samples" size="small" border max-height="220" style="margin-top: 8px">
+        <el-table-column prop="entry_id" label="#" width="56" />
+        <el-table-column prop="before" label="替换前" show-overflow-tooltip />
+        <el-table-column prop="after" label="替换后" show-overflow-tooltip />
+      </el-table>
+      <template #footer>
+        <el-button @click="showReplace = false">取消</el-button>
+        <el-button :loading="replaceLoading" @click="previewReplace">预览</el-button>
+        <el-button type="primary" :loading="replaceBusy" :disabled="!replacePreview?.count" @click="applyReplace">
+          确认替换
+        </el-button>
       </template>
     </el-dialog>
 
@@ -149,7 +256,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
 import ProjectOverview from '../components/ProjectOverview.vue'
 import QaPanel from '../components/QaPanel.vue'
@@ -162,6 +269,25 @@ const overviewRef = ref(null)
 const showQa = ref(false)
 const showInjectHistory = ref(false)
 const highlightId = ref(0)
+const detailOpen = ref(false)
+const detailLoading = ref(false)
+const detailContext = ref(null)
+const detailSuggestions = ref(null)
+const detailRow = ref(null)
+const showReplace = ref(false)
+const replaceLoading = ref(false)
+const replaceBusy = ref(false)
+const replacePreview = ref(null)
+const replaceForm = reactive({
+  query: '',
+  replacement: '',
+  scope: 'filter',
+  field: 'translation',
+  use_regex: false,
+  case_sensitive: true,
+  translated_only: false,
+})
+const ctxEntries = computed(() => Object.entries(detailContext.value?.entry?.context || {}))
 
 const project = ref({})
 const stats = ref({})
@@ -333,17 +459,143 @@ async function bulkStatus(status) {
   reload()
 }
 
+async function openEntryDetail(row) {
+  detailRow.value = row
+  detailOpen.value = true
+  detailLoading.value = true
+  detailContext.value = null
+  detailSuggestions.value = null
+  try {
+    const [ctx, sug] = await Promise.all([
+      api.get(`/api/projects/${pid}/entries/${row.id}/context?radius=2`),
+      api.get(`/api/projects/${pid}/entries/${row.id}/suggestions`),
+    ])
+    detailContext.value = ctx
+    detailSuggestions.value = sug
+  } catch { /* 已提示 */ } finally {
+    detailLoading.value = false
+  }
+}
+
+function applySuggestion(text, append) {
+  const row = detailRow.value
+  if (!row || !text) return
+  row.translation = append && row.translation
+    ? `${row.translation}${row.translation.endsWith('\n') ? '' : ' '}${text}`
+    : text
+  saveEntry(row)
+  ElMessage.success(append ? '已追加建议并保存' : '已替换译文并保存')
+}
+
+function openReplace() {
+  Object.assign(replaceForm, {
+    query: '',
+    replacement: '',
+    scope: 'filter',
+    field: 'translation',
+    use_regex: false,
+    case_sensitive: true,
+    translated_only: false,
+  })
+  replacePreview.value = null
+  showReplace.value = true
+}
+
+function replacePayload() {
+  const body = {
+    query: replaceForm.query,
+    replacement: replaceForm.replacement,
+    field: replaceForm.field,
+    use_regex: replaceForm.use_regex,
+    case_sensitive: replaceForm.case_sensitive,
+    translated_only: replaceForm.translated_only,
+  }
+  if (replaceForm.scope === 'page') {
+    body.entry_ids = items.value.map((e) => e.id)
+  } else if (replaceForm.scope === 'filter') {
+    if (filter.kind) body.kind = filter.kind
+    if (filter.file) body.file = filter.file
+    if (filter.status) body.status = filter.status
+    if (filter.q) body.q = filter.q
+  }
+  return body
+}
+
+async function previewReplace() {
+  replaceLoading.value = true
+  replacePreview.value = null
+  try {
+    replacePreview.value = await api.post(`/api/projects/${pid}/replace/preview`, replacePayload())
+    if (!replacePreview.value.count) ElMessage.info('没有匹配的条目')
+  } catch { /* 已提示 */ } finally {
+    replaceLoading.value = false
+  }
+}
+
+async function applyReplace() {
+  if (!replacePreview.value?.count) return
+  try {
+    await ElMessageBox.confirm(
+      `将替换 ${replacePreview.value.count} 条内容，请确认范围和替换值。确定继续？`,
+      '确认替换',
+      { type: 'warning' },
+    )
+  } catch {
+    return
+  }
+  replaceBusy.value = true
+  try {
+    const r = await api.post(`/api/projects/${pid}/replace`, {
+      ...replacePayload(),
+      expected_count: replacePreview.value.count,
+    })
+    ElMessage.success(`已替换 ${r.updated} 条`)
+    showReplace.value = false
+    await reload()
+    overviewRef.value?.reload()
+  } catch { /* 已提示 */ } finally {
+    replaceBusy.value = false
+  }
+}
+
 async function startTranslate() {
   const body = selection.value.length
     ? { ids: selection.value.map((e) => e.id) }
     : { only_untranslated: true }
   try {
+    let estimate = null
+    try {
+      estimate = await api.post(`/api/projects/${pid}/translate/estimate`, body)
+    } catch { /* 忽略估算失败 */ }
+    if (estimate) {
+      if (!estimate.entries) {
+        const skipped = estimate.skipped ? `（已按跳过分类排除 ${estimate.skipped} 条）` : ''
+        return ElMessage.info(`没有需要翻译的条目${skipped}`)
+      }
+      await ElMessageBox.confirm(
+        `将翻译 ${estimate.entries} 条 / ${estimate.chars} 字符，约 ${estimate.batches} 批请求` +
+          `${estimate.skipped ? `（另跳过 ${estimate.skipped} 条非翻译分类）` : ''}` +
+          `${estimate.fallback_only ? '；当前未配置 LLM，将使用免费接口' : ''}。继续？`,
+        '批量机翻确认',
+        { type: 'info' },
+      )
+    }
     const j = await api.post(`/api/projects/${pid}/translate`, body)
-    if (!j.total) return ElMessage.info('没有需要翻译的条目')
+    if (!j.total) return ElMessage.info(j.message || '没有需要翻译的条目')
     job.value = j
     jobDialog.value = true
     pollJob()
-  } catch { /* 已提示（含未配置 LLM 的错误） */ }
+  } catch { /* 取消或已提示 */ }
+}
+
+async function retryFailed() {
+  try {
+    const j = await api.post(`/api/projects/${pid}/translate`, { retry_failed: true })
+    if (!j.total) return ElMessage.info('没有失败条目可重试')
+    job.value = j
+    jobDialog.value = true
+    pollJob()
+  } catch { /* 已提示 */ }
 }
 
 function pollJob() {
@@ -369,7 +621,7 @@ function closeJob() {
 }
 
 function exportCsv() {
-  window.open(api.authUrl(`/api/projects/${pid}/export?format=csv`), '_blank')
+  api.download(`/api/projects/${pid}/export?format=csv`, `project_${pid}.csv`)
 }
 
 async function locateEntry(eid) {
@@ -465,5 +717,43 @@ onUnmounted(() => {
   vertical-align: middle;
   color: var(--el-text-color-secondary);
   cursor: help;
+}
+.context-block {
+  background: var(--el-fill-color-light);
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+.ctx-label {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.ctx-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin-top: 2px;
+}
+.suggest-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  font-size: 13px;
+}
+.neighbor-item {
+  padding: 4px 6px;
+  border-left: 2px solid var(--el-border-color-lighter);
+  margin-bottom: 4px;
+  word-break: break-word;
+}
+.neighbor-current {
+  border-left-color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  font-size: 13px;
+}
+.path {
+  word-break: break-all;
 }
 </style>

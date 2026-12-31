@@ -26,6 +26,7 @@ class TranslateReq(BaseModel):
     only_untranslated: bool = True  # 只翻 translation 为空的
     include_mt: bool = False  # 连同 status='mt' 的一并重翻
     provider: dict | None = None  # 临时覆盖 LLM 配置（不保存到设置）
+    retry_failed: bool = False  # 重试上次翻译任务失败条目
 
 
 def _fetch_by_ids(ids):
@@ -79,6 +80,17 @@ def start_translate(pid: int, req: TranslateReq):
         raise HTTPException(
             409, f"该项目已有任务正在运行：{active.get('title') or active.get('kind')}"
         )
+    if req.retry_failed:
+        prev = jobs.latest_job(pid, "translate")
+        failed_ids = list((prev or {}).get("failed_entry_ids") or [])
+        if not failed_ids:
+            raise HTTPException(400, "没有可重试的失败条目")
+        req = TranslateReq(
+            ids=failed_ids,
+            only_untranslated=False,
+            include_mt=req.include_mt,
+            provider=req.provider,
+        )
     cfg = db.get_settings()
     provider = dict(cfg)
     if req.provider:
@@ -125,6 +137,7 @@ def start_translate(pid: int, req: TranslateReq):
                 "fallback_only": not llm_ready and fallback_on,
                 "skipped": skipped,
                 "last_error": None,
+                "failed_entry_ids": [],
             },
             args=(pid, [r["id"] for r in rows], provider),
         )
@@ -154,6 +167,37 @@ def translate_status(pid: int):
             "last_error": None,
         }
     )
+
+
+@router.post("/projects/{pid}/translate/estimate")
+def translate_estimate(pid: int, req: TranslateReq):
+    if not db.query_one("SELECT id FROM projects WHERE id=?", (pid,)):
+        raise HTTPException(404, "项目不存在")
+    cfg = db.get_settings()
+    provider = dict(cfg)
+    if req.provider:
+        provider.update({k: v for k, v in req.provider.items() if v not in (None, "")})
+    skip_kinds = tuple(
+        k.strip() for k in str(provider.get("skip_kinds") or "").split(",") if k.strip()
+    )
+    rows = _select_entries(pid, req, skip_kinds)
+    skipped = _count_skipped(pid, req, skip_kinds)
+    batch_size = max(1, int(provider.get("batch_size") or 10))
+    concurrency = max(1, int(provider.get("concurrency") or 3))
+    llm_ready = bool(provider.get("llm_base_url") and provider.get("llm_model"))
+    fallback_on = fallback_enabled(provider) and bool(
+        provider_names(provider.get("fallback_providers"))
+    )
+    return {
+        "entries": len(rows),
+        "chars": sum(len(str(r.get("source") or "")) for r in rows),
+        "batches": (len(rows) + batch_size - 1) // batch_size if rows else 0,
+        "batch_size": batch_size,
+        "concurrency": concurrency,
+        "skipped": skipped,
+        "llm_ready": llm_ready,
+        "fallback_only": not llm_ready and fallback_on,
+    }
 
 
 @router.post("/projects/{pid}/translate/stop")
@@ -197,6 +241,7 @@ def _run_job(job_id, event, job, pid, entry_ids, provider):
             return
         if fallback is None:
             job["failed"] += len(items)
+            job.setdefault("failed_entry_ids", []).extend(e["id"] for e in items)
             return
         try:
             out = fallback.translate_batch(
@@ -213,6 +258,7 @@ def _run_job(job_id, event, job, pid, entry_ids, provider):
             else:
                 job["failed"] += 1
                 job["fallback_failed"] += 1
+                job.setdefault("failed_entry_ids", []).append(entry["id"])
 
     # 1) 翻译记忆精确命中
     remaining = []
