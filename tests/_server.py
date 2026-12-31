@@ -21,6 +21,11 @@ from typing import Any
 
 import httpx
 
+# 测试只连 127.0.0.1。环境里若导出过 ALL_PROXY=http_proxy 等（本机挂 SOCKS 代理调试很常见），
+# httpx 在构造 Client 时就会因为缺少 socksio 直接抛错，或把回环请求丢给代理，故此处强制隔离。
+for _var in ("ALL_PROXY", "all_proxy", "HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy"):
+    os.environ.pop(_var, None)
+
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_ROOT = Path(
     os.environ.get("GT_TEST_ROOT") or Path(tempfile.gettempdir()) / "gt-test-fixtures"
