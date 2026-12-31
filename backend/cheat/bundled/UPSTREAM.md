@@ -33,6 +33,10 @@
 - `cheat/js/runtime/DatabaseOverrides.js`：新增结构化表与原始 JSON override（保存格式 v2，兼容 v1）
 - `cheat/js/runtime/FeatureRuntime.js`：初始化存档备份运行时
 - `cheat/js/ui/NavigationModule.js`、`js/ui/FeatureCatalog.js`、`CheatModal.js`：注册新增面板
+  （新增导航图标复用 MDI 现有子集中的 `mdi-book-open-variant`、`mdi-content-save`、`mdi-lock`、
+  `mdi-database`、`mdi-code-tags`，避免依赖子集中不存在的字形）
+- `cheat/panels/RecollectionPanel.js`：操作按钮使用 `v-icon`（`mdi-play`、`mdi-check`、
+  `mdi-map-marker`、`mdi-magnify-scan`、`mdi-undo`），与上游按钮风格一致
 - `cheat/js/i18n/locales/zh-CN.js`：新增导航中文文案
 - `cheat/css/main.css`：新增面板样式
 

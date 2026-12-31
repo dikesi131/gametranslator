@@ -81,12 +81,12 @@ export const NAV_GROUPS = Object.freeze([
       },
       {
         name: "Extra Database",
-        icon: "mdi-database-edit-outline",
+        icon: "mdi-database",
         component: "extra-database-panel",
       },
       {
         name: "Raw JSON",
-        icon: "mdi-code-json",
+        icon: "mdi-code-tags",
         component: "raw-database-panel",
       },
     ]),
@@ -121,7 +121,7 @@ export const NAV_GROUPS = Object.freeze([
       },
       {
         name: "Recollection / Events",
-        icon: "mdi-book-open-page-variant-outline",
+        icon: "mdi-book-open-variant",
         component: "recollection-panel",
       },
       {
@@ -146,12 +146,12 @@ export const NAV_GROUPS = Object.freeze([
       },
       {
         name: "Save Backups",
-        icon: "mdi-content-save-move-outline",
+        icon: "mdi-content-save",
         component: "save-backup-panel",
       },
       {
         name: "Value Locks",
-        icon: "mdi-lock-check-outline",
+        icon: "mdi-lock",
         component: "value-locks-panel",
       },
     ]),

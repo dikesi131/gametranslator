@@ -149,13 +149,23 @@ export default {
           </div>
 
           <div class="reco-actions">
-            <v-btn small color="primary" :disabled="busy" @click="doPlay">▶ 播放此事件页</v-btn>
-            <v-btn small :disabled="busy" @click="doSatisfy(false)">✅ 满足出现条件</v-btn>
-            <v-btn small :disabled="busy" @click="doSatisfy(true)">满足条件并播放</v-btn>
-            <v-btn small :disabled="busy" @click="doTeleport">📍 传送到事件旁</v-btn>
-            <v-btn small :disabled="busy" @click="doAnalyze">🔍 查看事件分析</v-btn>
+            <v-btn small color="primary" :disabled="busy" @click="doPlay">
+              <v-icon left small>mdi-play</v-icon>播放此事件页
+            </v-btn>
+            <v-btn small :disabled="busy" @click="doSatisfy(false)">
+              <v-icon left small>mdi-check</v-icon>满足出现条件
+            </v-btn>
+            <v-btn small :disabled="busy" @click="doSatisfy(true)">
+              <v-icon left small>mdi-check</v-icon>满足条件并播放
+            </v-btn>
+            <v-btn small :disabled="busy" @click="doTeleport">
+              <v-icon left small>mdi-map-marker</v-icon>传送到事件旁
+            </v-btn>
+            <v-btn small :disabled="busy" @click="doAnalyze">
+              <v-icon left small>mdi-magnify-scan</v-icon>查看事件分析
+            </v-btn>
             <v-btn small :disabled="busy || !lastSnapshot" color="warning" text @click="doRestore">
-              ↩ 恢复条件修改
+              <v-icon left small>mdi-undo</v-icon>恢复条件修改
             </v-btn>
           </div>
           <p class="caption cheat-muted">

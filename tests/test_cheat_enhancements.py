@@ -4,6 +4,7 @@
 （Node.js 可用时运行 tests/js/cheat_enhancements.test.mjs；否则跳过 JS 测试）
 """
 
+import re
 import shutil
 import subprocess
 import sys
@@ -73,6 +74,19 @@ def test_assets():
     print("[1] 增强版资产/导航/面板注册检查 OK")
 
 
+def test_mdi_icons():
+    css = (CHEAT / "libs" / "mdi" / "materialdesignicons.min.css").read_text(encoding="utf-8")
+    available = set(re.findall(r"\.(mdi-[a-z0-9-]+)::?before", css))
+    missing = []
+    for js_file in CHEAT.rglob("*.js"):
+        text = js_file.read_text(encoding="utf-8", errors="ignore")
+        used = set(re.findall(r"\b(mdi-[a-z0-9-]+)\b", text))
+        for icon in sorted(used - available):
+            missing.append(f"{js_file.relative_to(CHEAT)}: {icon}")
+    assert not missing, "引用了 MDI 子集中不存在的图标:\n" + "\n".join(missing)
+    print("[2] MDI 图标引用与子集字体一致性检查 OK")
+
+
 def test_js_suite():
     node = shutil.which("node")
     if not node:
@@ -95,6 +109,7 @@ def test_js_suite():
 
 def main():
     test_assets()
+    test_mdi_icons()
     test_js_suite()
     print("\n=== CHEAT ENHANCEMENT TESTS PASSED ===")
 
