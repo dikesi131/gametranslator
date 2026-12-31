@@ -2,6 +2,11 @@
 
 ## 0.2.0
 
+### Unity extraction fixes
+- Recursively scan AssetStudioMod dump directories (Addressables/container assets under nested `Assets/` folders were previously skipped).
+- Stop over-broad `name$` field filtering from dropping visible `speakerName` / `CharacterName` fields; allow single-character CJK text in explicit text fields; keep Cubism `Name`, Timeline `m_DisplayName` and `MotionName` filtered.
+- Extract Mono backend `Managed/*.dll` `.NET #US` user string literals (character names, hardcoded UI/status templates) with framework/log noise filtering and template detection.
+
 ### Productization
 - First-run onboarding wizard and external tool detection (`AssetStudioMod`, `Il2CppDumper`, dotnet, RPG Maker installer, bundled Cheat UI).
 - Portable/release build scripts (`scripts/build_release.py`, PyInstaller spec, GitHub Actions template).

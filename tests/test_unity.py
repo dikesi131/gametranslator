@@ -13,7 +13,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from backend.engines.unity import atcache  # noqa: E402
-from backend.engines.unity.adapter import UnityAdapter  # noqa: E402
+from backend.engines.unity.adapter import (  # noqa: E402
+    UnityAdapter,
+    _decode_us_heap,
+    _is_noise_dll_text,
+)
 
 # 真实游戏路径只从环境变量读取，不写入仓库；GT_TEST_FONT 指定字体替换用的 TTF
 UNITY_GAME = (
@@ -90,20 +94,80 @@ def test_walk():
             }
         ],
         "loop1": [{"text": "・・・・・・・♡", "voiceFile": "voice/v001"}],
+        "speakerName": "ヒヨル",
+        "CharacterName": "リムル",
+        "single": {"m_text": "駅"},
+        "text": "え",
+        "m_DisplayName": "種付けピストン７",
+        "MotionName": "Assets/动画/1.motion3.json",
+        "Name": "パーツ25",
+        "key": "゛",
         "asciiOnly": "Start Game",
     }
     out = []
     a._walk(doc, [], out)
     got = {(tuple(str(x) for x in keys), kind, s) for kind, keys, s in out}
     assert (("m_text",), "unity_text", "名前を入力してください") in got
+    assert (("single", "m_text"), "unity_text", "駅") in got  # 单字文本
+    assert (("text",), "unity_text", "え") in got  # 单字对白
+    assert (("speakerName",), "unity_text", "ヒヨル") in got  # 不再被 name$ 误杀
+    assert (("CharacterName",), "unity_text", "リムル") in got
     assert (("groups", "0", "groupName"), "unity_text", "1.顔舐めグループ") in got
     assert (("groups", "0", "specials", "0", "label"), "unity_text", "1.顔舐め") in got
     assert (("loop1", "0", "text"), "unity_text", "・・・・・・・♡") in got
     extracted = {s for _, _, s in out}
     assert "村の名前" not in extracted  # m_Name 黑名单
+    assert "パーツ25" not in extracted  # Cubism Name 黑名单
+    assert "種付けピストン７" not in extracted  # m_DisplayName 黑名单
+    assert "Assets/动画/1.motion3.json" not in extracted  # MotionName 黑名单
+    assert "゛" not in extracted  # 非文本字段不允许单字
     assert "Start Game" not in extracted  # 无 CJK
     assert "Assets/图标/i.png" not in extracted  # iconPath（path 黑名单，含 CJK 也不提取）
     assert "voice/v001" not in extracted  # voiceFile（file 黑名单）
+
+
+def test_parse_dumps_nested():
+    """Addressables/container 资产生成在嵌套目录中的 JSON 必须递归读取。"""
+    a = UnityAdapter()
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        dump = tmp / "dump"
+        (dump / "Assets" / "Sub").mkdir(parents=True)
+        (dump / "top.json").write_text(
+            '{"m_text":"トップ画面","speakerName":"男"}', encoding="utf-8"
+        )
+        (dump / "Assets" / "Sub" / "nested #12.json").write_text(
+            '{"m_text":"ネスト画面","CharacterName":"先生"}', encoding="utf-8"
+        )
+        entries = a._parse_dumps(dump)
+        files = {e["file"] for e in entries}
+        assert "top.json" in files
+        assert "Assets/Sub/nested #12.json" in files
+        by_src = {e["source"]: e for e in entries}
+        assert by_src["トップ画面"]["file"] == "top.json"
+        assert by_src["ネスト画面"]["file"] == "Assets/Sub/nested #12.json"
+        assert by_src["ネスト画面"]["context"].get("path") == "Assets/Sub/nested #12.json"
+        assert by_src["先生"]["kind"] == "unity_text"
+    finally:
+        shutil.rmtree(tmp)
+
+
+def test_dotnet_us_heap():
+    """#US 用户字符串堆读取（含单字节/双字节长度前缀与尾部终止字节）。"""
+
+    def enc(s):
+        data = s.encode("utf-16-le") + b"\x00"
+        n = len(data)
+        if n < 0x80:
+            return bytes([n]) + data
+        return bytes([(n >> 8) | 0x80, n & 0xFF]) + data
+
+    blob = b"\x00" + enc("テスト") + enc("abc") + enc("あ" * 50)
+    got = _decode_us_heap(blob)
+    assert got == ["テスト", "abc", "あ" * 50], got[:3]
+    assert _is_noise_dll_text("[MixerFixer] 不明なグループ名: ")
+    assert _is_noise_dll_text("\ue000テスト")
+    assert not _is_noise_dll_text("Archives に戻る")
 
 
 def test_static_patch():
@@ -213,6 +277,10 @@ def main():
     print("[2] 引擎识别（Mono/IL2CPP/非Unity/IL2CPP 提取需配置 Dumper）OK")
     test_walk()
     print("[3] 文本启发式（白名单/黑名单/CJK 过滤）OK")
+    test_parse_dumps_nested()
+    print("[3b] 嵌套 dump 目录递归扫描 OK")
+    test_dotnet_us_heap()
+    print("[3c] .NET #US 用户字符串解析/过滤 OK")
     test_static_patch()
     print("[4] 等长静态补丁 OK")
     test_integration()
