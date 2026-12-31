@@ -87,10 +87,15 @@ if (process.argv.includes('--raw')) {
       const trimmed = line.trim()
       const isComment = /^(\/\/|\/\*|\*|<!--)/.test(trimmed) || /\/\/\s*[^']*[\u4e00-\u9fff]/.test(line.split("'")[0])
       if (!inPre && !isComment && /[\u4e00-\u9fff]/.test(line)) {
+        // 先抹掉 t()/$t()/L() 已包裹的首参，避免其内部的引号被二次误报
+        const scan = line.replace(
+          /(?:\$t|\bL|\bt)\(\s*(['"`])(?:\\.|(?!\1)[\s\S])*\1/g,
+          (m) => ' '.repeat(m.length),
+        )
         const re = /['"`]((?:\\.|[^'"`])*[\u4e00-\u9fff](?:\\.|[^'"`])*)['"`]/g
         let m
-        while ((m = re.exec(line))) {
-          const before = line.slice(Math.max(0, m.index - 4), m.index)
+        while ((m = re.exec(scan))) {
+          const before = scan.slice(Math.max(0, m.index - 4), m.index)
           if (!/(?:\$t|t|L)\($/.test(before)) raw.push(`${rel}:${i + 1}  ${m[1].slice(0, 60)}`)
         }
       }

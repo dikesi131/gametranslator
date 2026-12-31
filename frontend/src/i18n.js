@@ -39,6 +39,10 @@ export function setLocale(locale) {
   } catch { /* ignore */ }
 }
 
+export function getLocale() {
+  return i18n.locale
+}
+
 export function t(key, params = {}) {
   const dict = messages[i18n.locale] || zhCN
   let text = dict[key]
