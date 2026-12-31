@@ -110,6 +110,18 @@
                     placeholder="留空自动发现：tools/04-Unity/AssetStudioMod_*/CLI/AssetStudioModCLI.exe" />
           <div class="muted small">Unity 游戏文本提取依赖 AssetStudioMod CLI（下载地址见 tools/04-Unity/README.md）</div>
         </el-form-item>
+        <el-form-item label="Il2CppDumper">
+          <el-input v-model="form.il2cpp_dumper_path"
+                    placeholder="留空自动发现 tools/04-Unity/Il2CppDumper*/Il2CppDumper*，可填可执行文件或 .dll" />
+          <div class="muted small">
+            IL2CPP 静态提取时先生成 DummyDll 再交给 AssetStudioMod（按游戏文件指纹缓存）；
+            未配置时走 BepInEx 6 + XUnity.AutoTranslator 运行时方案。
+          </div>
+        </el-form-item>
+        <el-form-item label="dotnet 运行时">
+          <el-input v-model="form.il2cpp_dumper_runtime"
+                    placeholder="可选；运行 .dll 版 Il2CppDumper 时使用，留空用 PATH 中的 dotnet" />
+        </el-form-item>
         <el-form-item label="RPG Maker 安装器">
           <el-input v-model="form.rpgmaker_installer_path"
                     placeholder="留空自动发现 tools/01-RPGMaker/scripts/install_rpgmaker_tools.py 或 ~/softwares/" />
@@ -143,6 +155,8 @@ const form = ref({
   fallback_enabled: true,
   fallback_providers: ['bing', 'mymemory', 'google'],
   assetstudio_cli_path: '',
+  il2cpp_dumper_path: '',
+  il2cpp_dumper_runtime: '',
   rpgmaker_installer_path: '',
   hendrix_plugin_path: '',
   hendrix_name_window_path: '',
@@ -188,6 +202,7 @@ const KIND_LABELS = {
   unity_lang: 'unity_lang · Unity StreamingAssets 语言表',
   tyrano_text: 'tyrano_text · Tyrano 对白行',
   tyrano_name: 'tyrano_name · Tyrano 说话人名',
+  godot_json: 'godot_json · Godot JSON 标题/名称',
 }
 
 const presets = [

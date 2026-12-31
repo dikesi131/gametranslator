@@ -163,7 +163,7 @@
         <li>启动游戏。若个别中文缺字形，说明该字不在扩充字符集内，反馈补充即可。</li>
       </ol>
 
-      <h4>6.4 Unity（Mono）—— 四种回填策略</h4>
+      <h4>6.4 Unity（Mono / IL2CPP）—— 四种回填策略</h4>
       <p>Unity 游戏结构复杂，回填对话框中可勾选一种或多种策略组合使用：</p>
       <el-table :data="unityStrategies" border size="small">
         <el-table-column prop="name" label="策略" width="150" />
@@ -198,7 +198,7 @@
       <el-alert type="warning" :closable="false" style="margin-top: 8px"
                 title="游戏安装路径必须全 ASCII（不含中文/日文等双字节字符）：否则因 Mono 已知缺陷（BepInEx#318），AutoTranslator 的所有文本钩子会安装失败、翻译不生效（症状：游戏仍是原文，BepInEx/LogOutput.log 中大量 HarmonyX patch 失败报错）。路径含双字节字符时，先把游戏整体移动到 ASCII 路径（如 D:\Games\XXX）再安装补丁。" />
       <el-alert type="info" :closable="false" style="margin-top: 8px"
-                title="IL2CPP 后端的 Unity 游戏暂不支持文本静态提取/回填，请使用 XUnity.AutoTranslator 等运行时翻译方案。" />
+                title="IL2CPP 后端的 Unity 游戏：在「设置 → 引擎工具」配置 Il2CppDumper（可执行文件或 .dll + dotnet）后，提取时会先生成 DummyDll 再交给 AssetStudioMod，后续翻译与回填流程同 Mono；未配置时仍可使用 BepInEx 6 IL2CPP + XUnity.AutoTranslator 运行时方案。" />
 
       <h4>6.5 TyranoScript</h4>
       <p>
@@ -217,7 +217,23 @@
         与 _preview 预览稿自动排除。
       </p>
 
-      <h4>6.6 关于 MTool（注意：不支持 Unity）</h4>
+      <h4>6.6 Godot（PCK 内含 Tyrano .ks / JSON）</h4>
+      <p>
+        工作台支持未加密的 Godot 4 <code>*.pck</code>：提取其中的 TyranoScript 剧本
+        <code>tyrano/data/scenario/**/*.ks</code>（kind=<code>tyrano_text</code> / <code>tyrano_name</code>）
+        及章节/回想 JSON 的 <code>title</code>/<code>name</code> 字段（kind=<code>godot_json</code>）。
+      </p>
+      <ol class="steps-list">
+        <li>回填（补丁模式）→ 输出目录生成新的 <code>*.pck</code> 与「安装说明.txt」，覆盖游戏根目录同名 PCK 即可。</li>
+        <li>直接覆盖模式会原位重打包 PCK，并先备份为 <code>*.pck.bak-telegames</code>。</li>
+        <li>重打包只改写译文涉及的 .ks/JSON，其余资源按原始字节流式拷贝；PCK 内其他文件不改动。</li>
+      </ol>
+      <p class="muted small">
+        仅支持未加密、未压缩的 GDPC/PCK v4；遇到加密 PCK 会提示不支持，可先用 GodotPCKExplorer
+        或 GDRE Tools 解密/解包。Godot 游戏在 Linux 上可用 Proton 运行，重打包后的 PCK 建议实机启动确认。
+      </p>
+
+      <h4>6.7 关于 MTool（注意：不支持 Unity）</h4>
       <p>
         MTool 开发者已明确表示<b>不支持 Unity 引擎</b>，因此工作台对 Unity 项目不提供 MTool 产物，
         项目行「导出 → MTool 格式」也仅对非 Unity 项目显示（供 MTool 自身支持的引擎使用，以 MTool 官方说明为准）。
@@ -298,11 +314,11 @@ const faqs = [
   },
   {
     q: '新建项目时提示「无法识别引擎」？',
-    a: '请确认选择的是<b>游戏根目录</b>：RPG Maker MV/MZ 应有 <code>www/</code> 或 <code>data/System.json</code>；PGMMV 应有 <code>Resources/data/project.json</code>；Unity 应有 <code>UnityPlayer.dll</code> 和 <code>xxx_Data</code> 文件夹。其他引擎（吉里吉里、Ren\'Py、Unreal 等）暂未支持，可参考 wikis 目录的引擎指南手工处理。',
+    a: '请确认选择的是<b>游戏根目录</b>：RPG Maker MV/MZ 应有 <code>www/</code> 或 <code>data/System.json</code>；PGMMV 应有 <code>Resources/data/project.json</code>；Unity 应有 <code>UnityPlayer.dll</code> 和 <code>xxx_Data</code> 文件夹；TyranoScript 应有 <code>tyrano/</code> + <code>data/scenario</code> 或 <code>resources/app.asar</code>；Godot 应有 magic 为 <code>GDPC</code> 的 <code>*.pck</code>。其他引擎（吉里吉里、Ren\'Py、Unreal 等）暂未支持，可参考 wikis 目录的引擎指南手工处理。',
   },
   {
     q: '提取出来的条目比游戏实际文本少？',
-    a: '工作台只提取「可定位、可安全回填」的文本。以下内容不在范围：图片内嵌文字（用「资源」按钮导出 CG 后修图）、视频烧录字幕、部分引擎写死在代码里的字符串。Unity IL2CPP 游戏暂不支持静态提取。',
+    a: '工作台只提取「可定位、可安全回填」的文本。以下内容不在范围：图片内嵌文字（用「资源」按钮导出 CG 后修图）、视频烧录字幕、部分引擎写死在代码里的字符串。Unity IL2CPP 游戏需先在「设置 → 引擎工具」配置 Il2CppDumper 才能静态提取。',
   },
   {
     q: '批量机翻报错或一直失败？',

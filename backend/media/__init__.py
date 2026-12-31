@@ -4,6 +4,7 @@
 - rpgmaker-mv/mz  → rmmv.py  （明文复制 + 16 字节头弱加密解密，按 magic 还原真实扩展名）
 - pgmmv           → pgmmv.py （enc 头 + Twofish 逐文件解密，复用 engines.pgmmv.crypto）
 - unity-mono/il2cpp → unity.py（AssetStudioMod CLI 导出；资源与脚本后端无关，IL2CPP 同样可用）
+- tyrano / godot    → 暂不支持（Godot PCK 可先用外部工具解包；Tyrano .asar 可直接按 zip/asar 解包资源）
 
 输出结构：out_dir/{cg,audio,video}/…（RMMV/PGMMV 保留原相对子目录）
 入口：extract_media()；CLI 封装见 scripts/media_extract.py，未来工作台 API 可直接复用。
@@ -55,6 +56,10 @@ def extract_media(
     eid, _ = detect_engine(game_dir)
     if eid is None:
         raise ValueError(f"无法识别引擎（支持 RPG Maker MV/MZ、PGMMV、Unity）: {game_dir}")
+    if eid in ("tyrano", "godot"):
+        raise ValueError(
+            f"引擎 {eid} 暂不支持资源一键提取；请用对应解包工具（asar / GodotPCKTool / GDRE Tools）"
+        )
     kinds = tuple(k for k in ALL_KINDS if k in set(kinds))
     if not kinds:
         raise ValueError("kinds 为空")

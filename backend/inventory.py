@@ -7,6 +7,7 @@ from pathlib import Path
 
 from . import db
 from .engines import detect_engine, get_adapter
+from .engines.godot.adapter import GodotAdapter
 from .engines.rpgmaker import hendrix
 
 KANA_RE = re.compile(r"[\u3040-\u30ff]")
@@ -14,6 +15,13 @@ PATCH_README_HINTS = ("简体中文补丁", "中文化补丁", "Chinese Localiza
 
 
 def _suggestion(status, engine=""):
+    if engine == "godot":
+        if status == "zh_builtin":
+            return "已是中文，可校对/导出 PCK 内 Tyrano .ks 与 JSON"
+        if status in ("untranslated", "partial"):
+            return "可翻译：提取 Godot PCK 内 Tyrano .ks / JSON"
+        if status == "unsupported":
+            return "PCK 加密/格式暂不支持，可尝试 GDRE Tools / GodotPckTool"
     if status == "zh_builtin":
         if engine.startswith("unity-"):
             return "已内置中文，可在游戏中切换语言/校对语言表"
@@ -30,10 +38,10 @@ def _suggestion(status, engine=""):
         if engine.startswith("unity-mono"):
             return "可翻译：Unity 静态方案（等长/字体/AutoTranslator）"
         if engine.startswith("unity-il2cpp"):
-            return "需走 Unity IL2CPP 运行时方案"
+            return "可配置 Il2CppDumper 静态提取；或走 BepInEx 6 + AutoTranslator 运行时方案"
         return "可翻译：提取文本后机翻/人工校对"
     if status == "unsupported":
-        return "暂不支持（Godot 等），需单独适配"
+        return "暂不支持该结构，需单独适配或外部工具处理"
     return "无需处理"
 
 
@@ -163,12 +171,28 @@ def _unity_status(game: Path, engine_id: str):
         if readme.is_file():
             with contextlib.suppress(OSError):
                 readme_text += readme.read_text(encoding="utf-8", errors="replace")[:20000]
+    plugin_readme = ""
+    plugins = game / "BepInEx" / "plugins"
+    if plugins.is_dir():
+        for fp in plugins.rglob("*"):
+            if not fp.is_file() or not fp.name.lower().startswith("readme"):
+                continue
+            try:
+                if fp.stat().st_size > 200_000:
+                    continue
+                text = fp.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            if any(hint in text for hint in PATCH_README_HINTS):
+                plugin_readme = fp.relative_to(game).as_posix()
+                break
     zh_patch = (
         (game / "BepInEx" / "plugins" / "CosZh" / "zh.tsv").is_file()
         or bool(list(game.glob("BepInEx/**/zh.tsv")))
         or (game / "_cn_backup").is_dir()
         or any(hint in readme_text for hint in PATCH_README_HINTS)
         or (game / "BepInEx" / "plugins" / "NatsunoAto.FontPlugin").is_dir()
+        or bool(plugin_readme)
     )
     if streaming:
         status = "zh_builtin"
@@ -176,6 +200,10 @@ def _unity_status(game: Path, engine_id: str):
     elif zh_patch:
         status = "zh_patch"
         evidence = ["检测到中文补丁/字体插件或中文说明"]
+        if plugin_readme:
+            evidence.append(plugin_readme)
+        if engine_id == "unity-il2cpp":
+            evidence.append("IL2CPP")
     else:
         status = "untranslated"
         evidence = []
@@ -191,6 +219,53 @@ def _unity_status(game: Path, engine_id: str):
         "candidates": _rel_files(
             game, ("BepInEx/plugins/CosZh/zh.tsv", "翻译文件.json", "game_messages.csv")
         ),
+        "suggestion": _suggestion(status, engine_id),
+    }
+
+
+def _godot_status(game: Path, engine_id: str):
+    pck_path = GodotAdapter.find_pck(game)
+    entries = []
+    meta = {}
+    extract_error = ""
+    if pck_path:
+        try:
+            entries, meta = GodotAdapter().extract(game)
+        except Exception as exc:
+            entries = []
+            extract_error = str(exc) or exc.__class__.__name__
+    total = len(entries)
+    kana_entries = sum(1 for e in entries if KANA_RE.search(e.get("source", "")))
+    kana_ratio = (kana_entries / total) if total else 0.0
+    if extract_error and not total:
+        status = "unsupported"
+    elif kana_ratio <= 0.05 and total:
+        status = "zh_builtin"
+    elif kana_ratio <= 0.5 and total:
+        status = "partial"
+    else:
+        status = "untranslated"
+    evidence = []
+    if pck_path:
+        evidence.append(f"PCK:{pck_path.name}")
+    if meta:
+        evidence.append(f"ks={meta.get('ks_files', 0)}条/提取{total}条/含假名{kana_entries}条")
+    if extract_error:
+        evidence.append(f"提取失败:{extract_error[:120]}")
+    return {
+        "engine": engine_id,
+        "game_title": (meta or {}).get("game_title", ""),
+        "status": status,
+        "evidence": evidence,
+        "stats": {
+            "entries": total,
+            "kana_entries": kana_entries,
+            "kana_ratio": round(kana_ratio, 3),
+            "ks_files": (meta or {}).get("ks_files", 0),
+            "json_files": (meta or {}).get("json_files", 0),
+        },
+        "mtool": None,
+        "candidates": [],
         "suggestion": _suggestion(status, engine_id),
     }
 
@@ -260,6 +335,8 @@ def scan_one(path: Path, project_map=None):
         info = _rpgmaker_status(path, engine_id)
     elif engine_id.startswith("unity-"):
         info = _unity_status(path, engine_id)
+    elif engine_id == "godot":
+        info = _godot_status(path, engine_id)
     else:
         info = {
             "engine": engine_id,

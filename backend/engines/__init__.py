@@ -1,12 +1,13 @@
 """引擎适配器注册表。"""
 
 from .base import EngineAdapter
+from .godot.adapter import GodotAdapter
 from .pgmmv.adapter import PgmmvAdapter
 from .rpgmaker.mv_mz import RpgMakerMvMzAdapter
 from .tyrano.adapter import TyranoAdapter
 from .unity.adapter import UnityAdapter
 
-ADAPTERS = [RpgMakerMvMzAdapter, PgmmvAdapter, UnityAdapter, TyranoAdapter]
+ADAPTERS = [RpgMakerMvMzAdapter, PgmmvAdapter, UnityAdapter, TyranoAdapter, GodotAdapter]
 
 
 def detect_engine(game_dir):

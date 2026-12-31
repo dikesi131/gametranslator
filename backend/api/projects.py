@@ -70,7 +70,8 @@ def create_project(req: ProjectCreate):
             400,
             "无法识别引擎：目前支持 RPG Maker MV/MZ（data/System.json 或 www/data/System.json）、"
             "Pixel Game Maker MV（Resources/data/project.json）、Unity（UnityPlayer.dll + *_Data）"
-            "与 TyranoScript（*_tyrano_data.sav / tyrano/ + data/scenario / app.asar 内 tyrano 树）",
+            "、TyranoScript（*_tyrano_data.sav / tyrano/ + data/scenario / app.asar 内 tyrano 树）"
+            "与 Godot（未加密 .pck，含 Tyrano .ks / JSON）",
         )
     name = req.name.strip() or game_dir.name
     db.execute(

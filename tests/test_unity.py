@@ -210,7 +210,7 @@ def main():
     test_atcache()
     print("[1] AutoTranslator 缓存格式 OK")
     test_detect()
-    print("[2] 引擎识别（Mono/IL2CPP/非Unity/IL2CPP拒绝提取）OK")
+    print("[2] 引擎识别（Mono/IL2CPP/非Unity/IL2CPP 提取需配置 Dumper）OK")
     test_walk()
     print("[3] 文本启发式（白名单/黑名单/CJK 过滤）OK")
     test_static_patch()

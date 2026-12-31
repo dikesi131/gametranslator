@@ -13,7 +13,9 @@
   - font         ：字体替换（fontfix，把 Font 资产 m_FontData 换成中文字体 TTF）
   注：MTool 开发者已明确不支持 Unity 引擎，故不提供 MTool 产物。
 
-IL2CPP：仅识别（unity-il2cpp），静态提取暂不支持，提示走运行时路线。
+IL2CPP（unity-il2cpp）：配置 Il2CppDumper 后先生成 DummyDll（按游戏文件指纹缓存），
+再交给 AssetStudioMod `--assembly-folder <DummyDll>` 做 jsonDump，后续解析与 Mono 相同；
+未配置 Il2CppDumper 时提示走 BepInEx 6 + XUnity.AutoTranslator 运行时路线。
 """
 
 import hashlib
@@ -72,6 +74,58 @@ def _is_noise_entry(asset_name, keys, text):
     return bool(
         stripped.lower().endswith((".png", ".jpg", ".jpeg", ".asset", ".prefab", ".mat", ".json"))
     )
+
+
+def find_il2cpp_dumper(settings=None, override=None):
+    """定位 Il2CppDumper：显式路径 > 设置 > 环境变量 > tools/04-Unity 自动发现"""
+    p = override or (settings or {}).get("il2cpp_dumper_path") or os.environ.get("GT_IL2CPP_DUMPER")
+    if p and Path(p).is_file():
+        return Path(p)
+    base = ROOT / "tools" / "04-Unity"
+    cands = []
+    for pattern in (
+        "Il2CppDumper*/Il2CppDumper*",
+        "Il2CppDumper*/*/Il2CppDumper*",
+        "Il2CppDumper*/net*/Il2CppDumper*",
+    ):
+        for cand in base.glob(pattern):
+            if not cand.is_file():
+                continue
+            if cand.suffix.lower() not in (".exe", ".dll", ""):
+                continue
+            if cand.stem != "Il2CppDumper":
+                continue
+            if os.name == "nt" and cand.suffix.lower() == ".dll":
+                sibling = cand.with_suffix(".exe")
+                if sibling.is_file():
+                    cand = sibling
+            if os.name != "nt" and cand.suffix.lower() == ".exe":
+                dll = cand.with_suffix(".dll")
+                if dll.is_file():
+                    cand = dll
+            cands.append(cand)
+    if cands:
+        return sorted(set(cands), key=str)[-1]
+    raise RuntimeError(
+        "未找到 Il2CppDumper：请在 设置→引擎工具 填写 Il2CppDumper 可执行文件/.dll 路径，"
+        "或将工具解压到工作区 tools/04-Unity/Il2CppDumper*/ 目录"
+        "（https://github.com/Perfare/Il2CppDumper ；或 AtiDev17 分支；"
+        "Linux 用 .dll 需 dotnet 运行时，也可在设置填写 dotnet 路径）。"
+        "未配置时可走 IL2CPP 运行时路线：BepInEx 6 + XUnity.AutoTranslator"
+    )
+
+
+def _il2cpp_dumper_command(dumper_path, settings=None):
+    """返回启动 Il2CppDumper 的命令前缀（处理 .dll / Linux 下 .exe 伴随 .dll）"""
+    dumper = Path(dumper_path)
+    runtime = ((settings or {}).get("il2cpp_dumper_runtime") or "").strip()
+    if dumper.suffix.lower() == ".dll":
+        return [runtime or "dotnet", str(dumper)]
+    if os.name != "nt" and dumper.suffix.lower() == ".exe":
+        dll = dumper.with_suffix(".dll")
+        if dll.is_file():
+            return [runtime or "dotnet", str(dll)]
+    return [str(dumper)]
 
 
 def find_assetstudio_cli(settings=None, override=None):
@@ -152,19 +206,20 @@ class UnityAdapter(EngineAdapter):
         settings = options.get("settings") or {}
         root, data_dir = self.find_game_root(game_dir)
         eid = self.detect(game_dir)
-        if eid == "unity-il2cpp":
-            raise RuntimeError(
-                "IL2CPP 游戏暂不支持静态提取（需 Il2CppDumper 生成 dummy dll，规划二期）。"
-                "当前请走运行时路线：BepInEx 6 (IL2CPP) + XUnity.AutoTranslator，见 wikis/04-引擎-Unity"
-            )
         if eid is None or data_dir is None:
             raise RuntimeError(f"不是可识别的 Unity 游戏目录: {game_dir}")
-        managed = data_dir / "Managed"
-        if not managed.is_dir():
-            raise RuntimeError(f"未找到 Managed 目录（Mono 后端）: {data_dir}")
-        cli = self._find_cli(settings)
-
         dump_root = Path(options.get("dump_root") or (DATA_ROOT / "unity_dump"))
+        il2cpp_info = None
+        if eid == "unity-il2cpp":
+            assembly_folder, il2cpp_info = self._il2cpp_dummy_dlls(
+                root, data_dir, settings, dump_root, options
+            )
+        else:
+            managed = data_dir / "Managed"
+            if not managed.is_dir():
+                raise RuntimeError(f"未找到 Managed 目录（Mono 后端）: {data_dir}")
+            assembly_folder = managed
+        cli = self._find_cli(settings)
         dump_dir = dump_root / hashlib.sha1(str(root).encode("utf-8")).hexdigest()[:16]
         cache_dir = dump_root / "_as_cache"
         dump_root.mkdir(parents=True, exist_ok=True)
@@ -181,7 +236,7 @@ class UnityAdapter(EngineAdapter):
             "-t",
             "monoBehaviour",
             "--assembly-folder",
-            str(managed),
+            str(assembly_folder),
             "-o",
             str(dump_dir),
             "--cache-dir",
@@ -209,12 +264,109 @@ class UnityAdapter(EngineAdapter):
             "unity_version": self._unity_version(data_dir),
             "streaming_lang_entries": sum(1 for e in entries if e["kind"] == "unity_lang"),
         }
+        if il2cpp_info:
+            meta["il2cpp"] = il2cpp_info
         app_info = data_dir / "app.info"
         if app_info.is_file():
             lines = app_info.read_text(encoding="utf-8", errors="replace").splitlines()
             if len(lines) >= 2 and lines[1].strip():
                 meta["game_title"] = lines[1].strip()
         return entries, meta
+
+    def _il2cpp_dummy_dlls(self, root, data_dir, settings, dump_root, options):
+        """调用 Il2CppDumper 生成 DummyDll（按 binary+metadata 指纹缓存）"""
+        dumper = find_il2cpp_dumper(settings, options.get("il2cpp_dumper"))
+        il2cpp_bin = None
+        for name in ("GameAssembly.dll", "GameAssembly.so", "GameAssembly.dylib", "GameAssembly"):
+            cand = root / name
+            if cand.is_file():
+                il2cpp_bin = cand
+                break
+        if il2cpp_bin is None:
+            raise RuntimeError(f"未找到 IL2CPP 二进制（GameAssembly.dll / .so / .dylib）: {root}")
+        metadata = data_dir / "il2cpp_data" / "Metadata" / "global-metadata.dat"
+        if not metadata.is_file():
+            found = next(data_dir.glob("il2cpp_data/**/global-metadata.dat"), None)
+            if found is not None and found.is_file():
+                metadata = found
+        if not metadata.is_file():
+            raise RuntimeError(
+                f"未找到 IL2CPP 元数据 global-metadata.dat: {data_dir / 'il2cpp_data'}"
+            )
+
+        def _sig(p: Path):
+            st = p.stat()
+            return f"{p.resolve()}|{st.st_size}|{st.st_mtime_ns}"
+
+        key = hashlib.sha1(f"{_sig(il2cpp_bin)}|{_sig(metadata)}".encode()).hexdigest()[:16]
+        out_dir = Path(dump_root) / "il2cpp" / key
+        dummy_dir = out_dir / "DummyDll"
+        cached = bool(dummy_dir.is_dir() and any(dummy_dir.glob("*.dll")))
+        if cached and not options.get("force_dumper"):
+            dlls = sorted(dummy_dir.glob("*.dll"))
+            return dummy_dir, {
+                "dumper": str(dumper),
+                "binary": str(il2cpp_bin),
+                "metadata": str(metadata),
+                "dummy_dir": str(dummy_dir),
+                "dll_count": len(dlls),
+                "cached": True,
+            }
+
+        base_cmd = _il2cpp_dumper_command(dumper, settings)
+        attempts = [
+            [*base_cmd, str(il2cpp_bin), str(metadata), str(out_dir)],
+            [*base_cmd, "-i", str(il2cpp_bin), "-m", str(metadata), "-o", str(out_dir)],
+        ]
+        outputs = []
+        success = False
+        for cmd in attempts:
+            shutil.rmtree(out_dir, ignore_errors=True)
+            out_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                proc = subprocess.run(
+                    cmd,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=3600,
+                )
+            except FileNotFoundError as exc:
+                raise RuntimeError(
+                    f"无法启动 Il2CppDumper（找不到命令 {cmd[0]}）: {exc}。"
+                    "如使用 .dll 版请在 设置→引擎工具 填写 dotnet 运行时路径"
+                ) from exc
+            except OSError as exc:
+                raise RuntimeError(
+                    f"无法启动 Il2CppDumper: {exc}。"
+                    "Linux/macOS 请使用 .dll 版并安装 dotnet 运行时（或在设置填写 dotnet 路径）"
+                ) from exc
+            except subprocess.TimeoutExpired as exc:
+                raise RuntimeError("Il2CppDumper 执行超时（3600s）") from exc
+            out_text = (proc.stdout or "") + (proc.stderr or "")
+            outputs.append((proc.returncode, out_text))
+            if proc.returncode == 0 and dummy_dir.is_dir() and any(dummy_dir.glob("*.dll")):
+                success = True
+                break
+        if not success:
+            summary = "\n".join(
+                f"[尝试 {i + 1}] returncode={rc}\n{txt[-600:]}"
+                for i, (rc, txt) in enumerate(outputs)
+            )
+            raise RuntimeError(
+                "Il2CppDumper 未能生成 DummyDll（metadata 版本过新或加密时可尝试 Cpp2IL / AtiDev17 分支）：\n"
+                f"{summary}"
+            )
+        dlls = sorted(dummy_dir.glob("*.dll"))
+        return dummy_dir, {
+            "dumper": str(dumper),
+            "binary": str(il2cpp_bin),
+            "metadata": str(metadata),
+            "dummy_dir": str(dummy_dir),
+            "dll_count": len(dlls),
+            "cached": False,
+        }
 
     @staticmethod
     def _unity_version(data_dir):

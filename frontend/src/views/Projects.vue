@@ -39,7 +39,7 @@
           <el-button size="small" type="primary" @click="$router.push(`/project/${row.id}`)">工作台</el-button>
           <el-button size="small" :loading="extracting === row.id" @click="extract(row)">提取</el-button>
           <el-button size="small" type="success" @click="openInject(row)">回填</el-button>
-          <el-button size="small" @click="openMedia(row)">资源</el-button>
+          <el-button v-if="row.engine !== 'godot'" size="small" @click="openMedia(row)">资源</el-button>
           <el-button size="small" @click="openImport(row)">导入</el-button>
           <el-button v-if="row.engine.startsWith('rpgmaker')" size="small"
                      @click="openRuntime(row)">运行时</el-button>

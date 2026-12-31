@@ -20,13 +20,9 @@ import shutil
 from pathlib import Path
 
 from ..base import EngineAdapter
-from . import asar
+from . import asar, ks
 
-TAG_RE = re.compile(r"(\[[^\]]*\])")  # 捕获组：split 后偶数位=文本段、奇数位=标签
-# 有效内容守卫：至少含一个字母/数字/非 ASCII 字符（排除 "]"、"..." 等纯标点噪声行）
-CONTENT_RE = re.compile(r"[0-9A-Za-z\u0080-\uffff]")
 VER_RE = re.compile(r"Ver\s*(\d+(?:\.\d+)*)")
-JP_RE = re.compile(r"^L(\d+)(R(\d+)|N)$")
 
 
 def _decode(data: bytes):
@@ -158,61 +154,7 @@ class TyranoAdapter(EngineAdapter):
         raise RuntimeError("未找到 data/ 剧本目录或 app.asar")
 
     def _parse_ks(self, rel, text, entries):
-        label, speaker = "", ""
-        block = None  # iscript / html 块内的行是 JS/HTML 代码，不是对白
-        for i, raw in enumerate(text.split("\n"), 1):
-            line = raw.rstrip("\r")
-            s = line.strip()
-            if not s or s.startswith(";"):
-                continue
-            if block:
-                if s.startswith("[endscript]" if block == "script" else "[endhtml]"):
-                    block = None
-                continue
-            if s.startswith("[iscript"):
-                if "[endscript]" not in s:
-                    block = "script"
-                continue
-            if s.startswith("[html"):
-                if "[endhtml]" not in s:
-                    block = "html"
-                continue
-            if s.startswith("*"):
-                label = s[1:].strip()
-                continue
-            if s.startswith("#"):
-                name = TAG_RE.sub("", s[1:]).strip()  # 说话人行可能带内联标签
-                speaker = name
-                if name and not name.startswith("&") and CONTENT_RE.search(name):
-                    entries.append(
-                        {
-                            "kind": "tyrano_name",
-                            "file": rel,
-                            "json_path": f"L{i}N",
-                            "context": {"line": i, "label": label},
-                            "source": name,
-                        }
-                    )
-                continue
-            if s.startswith("@") or s.startswith("["):
-                continue  # 宏行（v1 不提取宏参数内文本）
-            for pos, part in enumerate(TAG_RE.split(line)):
-                if pos % 2 or not CONTENT_RE.search(part):
-                    continue
-                ctx = {"line": i}
-                if label:
-                    ctx["label"] = label
-                if speaker:
-                    ctx["speaker"] = speaker
-                entries.append(
-                    {
-                        "kind": "tyrano_text",
-                        "file": rel,
-                        "json_path": f"L{i}R{pos}",
-                        "context": ctx,
-                        "source": part.strip(),
-                    }
-                )
+        ks.parse_entries(rel, text, entries)
 
     # ---------- 回填 ----------
 
@@ -257,32 +199,9 @@ class TyranoAdapter(EngineAdapter):
             except (asar.AsarError, OSError) as exc:
                 result["errors"].append(f"{rel}: 读取失败 {exc}")
                 continue
-            text, bom = _decode(data)
-            nl = "\r\n" if "\r\n" in text else "\n"
-            lines = text.split(nl)
-            for jp, tr in repl.items():
-                m = JP_RE.match(jp)
-                if not m:
-                    result["errors"].append(f"{rel}: 非法定位 {jp}")
-                    continue
-                idx = int(m.group(1)) - 1
-                if idx < 0 or idx >= len(lines):
-                    result["errors"].append(f"{rel}: 行号越界 {jp}")
-                    continue
-                if m.group(2) == "N":
-                    line = lines[idx]
-                    indent = line[: len(line) - len(line.lstrip())]
-                    lines[idx] = indent + "#" + tr
-                else:
-                    pos = int(m.group(3))
-                    parts = TAG_RE.split(lines[idx])
-                    if pos >= len(parts) or pos % 2:
-                        result["errors"].append(f"{rel}: 文本段越界 {jp}")
-                        continue
-                    parts[pos] = tr
-                    lines[idx] = "".join(parts)
-            enc = "utf-8-sig" if bom else "utf-8"
-            new_files[rel] = nl.join(lines).encode(enc)
+            new_data, errors = ks.apply_replacements(data, repl)
+            result["errors"].extend(f"{rel}: {e}" for e in errors)
+            new_files[rel] = new_data
 
         out_root = Path(out_dir) if out_dir else root.parent / "translated" / root.name
         if mode == "game":

@@ -2,7 +2,7 @@
 
 > **English** | [中文](README_zh.md)
 
-An all-in-one **local web app** for the full game-localization pipeline: **extract → machine-translate → review → inject**. Currently supports **RPG Maker MV/MZ**, **Pixel Game Maker MV**, **Unity (Mono backend)** and **TyranoScript**, with an extensible engine-adapter layer for more (KiriKiri / Ren'Py / Unreal / …).
+An all-in-one **local web app** for the full game-localization pipeline: **extract → machine-translate → review → inject**. Currently supports **RPG Maker MV/MZ**, **Pixel Game Maker MV**, **Unity (Mono / IL2CPP)**, **TyranoScript** and **Godot (Tyrano .ks / JSON inside PCK)**, with an extensible engine-adapter layer for more (KiriKiri / Ren'Py / Unreal / …).
 
 Stack: FastAPI + SQLite backend · Vue 3 + Element Plus frontend · any OpenAI-compatible translation API.
 
@@ -33,9 +33,9 @@ uv run ruff format backend run.py   # format
 uv run ty check backend             # type check
 ```
 
-> Standalone-deployment note: the RPG Maker extraction script is vendored in this repo. Unity text extraction requires [AssetStudioMod](https://github.com/aelurum/AssetStudioMod) CLI — download it and set its path under **Settings → Engine Tools** (or place it in a workspace `tools/04-Unity/` folder).
+> Standalone-deployment note: the RPG Maker extraction script is vendored in this repo. Unity text extraction requires [AssetStudioMod](https://github.com/aelurum/AssetStudioMod) CLI — download it and set its path under **Settings → Engine Tools** (or place it in a workspace `tools/04-Unity/` folder). IL2CPP static extraction additionally needs [Il2CppDumper](https://github.com/Perfare/Il2CppDumper) (executable or .dll + dotnet, auto-discovered from `tools/04-Unity/` as well). Godot PCK reading/repacking is built in with pure Python.
 >
-> Cross-platform notes: `uv sync` installs the platform-specific `pgmdec` wheel bundled in `vendor/` (Linux x86_64 / Windows x64, CPython 3.11). Unity static extraction on Linux/macOS needs the official AssetStudioMod CLI (net10 build) plus the .NET 10 runtime. The BepInEx/XUnity AutoTranslator runtime route is Windows-only; on Linux use the static/font strategies or run the game under Proton.
+> Cross-platform notes: `uv sync` installs the platform-specific `pgmdec` wheel bundled in `vendor/` (Linux x86_64 / Windows x64, CPython 3.11). Unity static extraction on Linux/macOS needs the official AssetStudioMod CLI (net10 build) plus the .NET 10 runtime; on Linux, run Il2CppDumper via its .dll build with dotnet (set the dotnet path in Settings if needed). The BepInEx/XUnity AutoTranslator runtime route is Windows-only; on Linux use the static/font strategies or run the game under Proton.
 
 ## Workflow
 
@@ -75,8 +75,9 @@ translator/
 │   │   ├── jsonpath.py       #   json_path build/parse (shared by adapters)
 │   │   ├── rpgmaker/         #   MV/MZ: extractor + inject + Hendrix CSV + names + coverage
 │   │   ├── pgmmv/            #   Pixel Game Maker MV: Twofish decrypt + locale text + letterLayout expansion
-│   │   ├── unity/            #   Unity (Mono): AssetStudioMod + StreamingAssets language tables + inject strategies
-│   │   └── tyrano/           #   TyranoScript: pure-Python asar IO + line-level .ks extract/inject
+│   │   ├── unity/            #   Unity (Mono/IL2CPP): AssetStudioMod + Il2CppDumper + StreamingAssets tables + inject strategies
+│   │   ├── tyrano/           #   TyranoScript: pure-Python asar IO + line-level .ks extract/inject (ks.py shared with Godot)
+│   │   └── godot/            #   Godot: pure-Python PCK parse/stream-repack + .ks/JSON extract/inject inside PCK
 │   ├── inventory.py          # game-library scanner: engine + localization status
 │   ├── importer.py           # import MTool JSON / game_messages.csv / TSV
 │   ├── media/                # asset extraction core (CG/audio/video, 3 engines; shared by API & CLI)
@@ -105,14 +106,20 @@ translator/
   - Decrypt: `pgmdec` (Twofish-CBC + Weakfish key recovery; 10 MB-scale project.json in seconds; win/py3.11 wheel auto-installed by uv)
   - Extract: `text.<locale>` dicts (global textList + scene/object-embedded), kind=`text`, context carries locale & scope
   - Inject: translations overwrite the source locale key in place (usually ja_JP); **letterLayout charset auto-expanded** (otherwise Chinese glyphs render missing); emits plaintext project.json (engine detects via `enc` header — no re-encryption needed)
-- **Unity (Mono) support**:
+- **Unity (Mono / IL2CPP) support**:
   - Extract: subprocess AssetStudioMod CLI (jsonDump + `--assembly-folder` to rebuild TypeTrees from game DLLs), heuristic field whitelist/blacklist + CJK value filter → TMP `m_text` (kind=`unity_text`) and SO data fields (kind=`unity_field`)
-  - Inject, three strategies (multi-select): **AutoTranslator cache** (BepInEx runtime patch; escaping rules verified against XUnity source) / **equal-length byte patch** (rewrites assets when UTF-8 byte length matches; verified loadable in-game) / **font replacement** (UnityPy swaps Font asset `m_FontData` to a Chinese font, fixing TMP Dynamic tofu). MTool’s developer has stated Unity is unsupported, so no MTool artifacts are produced.
-  - Dependency: AssetStudioMod CLI (path configurable in Settings); IL2CPP games are detected but static extraction is not supported yet (runtime route recommended)
+  - IL2CPP: with Il2CppDumper configured, generate `DummyDll` first (cached by GameAssembly + metadata fingerprint; supports both classic positional args and AtiDev17 `-i/-m/-o`), then point AssetStudioMod's `--assembly-folder` at DummyDll; without a dumper the error recommends the BepInEx 6 IL2CPP + AutoTranslator runtime route
+  - Inject strategies (multi-select): **AutoTranslator cache** (BepInEx runtime patch; escaping rules verified against XUnity source) / **equal-length byte patch** (rewrites assets when UTF-8 byte length matches; verified loadable in-game) / **font replacement** (UnityPy swaps Font asset `m_FontData` to a Chinese font, fixing TMP Dynamic tofu) / **StreamingAssets language table writeback** (`unity_lang`, preserving comments and BOM). MTool’s developer has stated Unity is unsupported, so no MTool artifacts are produced.
+  - Dependencies: AssetStudioMod CLI (path configurable in Settings); IL2CPP additionally needs Il2CppDumper (Settings or auto-discovered from `tools/04-Unity/Il2CppDumper*/`)
 - **TyranoScript support**:
   - Extract: line-level parsing of `data/scenario/*.ks` (message lines kind=`tyrano_text`, `#speaker` lines kind=`tyrano_name`; inline `[l]/[p]/[r]` control tags preserved in place; `[iscript]/[html]` code blocks, `scenario/old/` backups and `_preview` drafts excluded); when data lives in `resources/app.asar`, .ks files are read by header-JSON offsets — seconds even for GB-scale archives
   - Inject: directory layout writes translated .ks for overlay; asar layout **stream-repacks app.asar** (only changed .ks rewritten) or `layout="dir"` full-extract app overlay directory (Electron prefers an `app/` dir over the asar, bypassing asar-integrity concerns)
   - HTML rendering → no font-coverage issues; detection via `*_tyrano_data.sav` / `tyrano/`+`data/` / readme self-report / tyrano tree in asar header
+- **Godot support**:
+  - Detection: unencrypted `*.pck` with magic `GDPC` in the game folder (e.g. Tyrano scenes exported via tyrano_export/tyrano_bridge); inventory parses PCK `.ks`/JSON and classifies localization status by kana ratio
+  - Extract: `tyrano/data/scenario/**/*.ks` inside PCK (reuses Tyrano line parsing; kinds `tyrano_text`/`tyrano_name`; excludes `old/` and `_preview`) plus player-visible `title`/`name` fields in `data/chapters/`, `data/recollections/`, `minigame/run_game/data/stages/` JSON (kind `godot_json`)
+  - Inject: only rewritten `.ks`/JSON entries are replaced; all other files are stream-copied byte-for-byte with recomputed offset/size/md5 and a rewritten directory offset. Patch mode emits a new PCK + install note; game mode backs up to `.pck.bak-telegames` first; invalid locations never write a broken archive
+  - Limits: unencrypted/uncompressed PCK v4 only; encrypted PCKs point to GodotPCKExplorer / GDRE Tools
 - **One-click asset extraction (CG/audio/video)**: `backend/media/` core, same implementation behind two entry points, auto engine detection:
   - **Workbench**: per-project “Assets” button → pick categories/output dir (Unity projects additionally choose audio/image transcode formats) → background job with live progress + cancel (`/media/extract|status|stop`) → completion notification with per-category summary
   - **CLI**: `scripts/media_extract.py` for batch/headless use
@@ -181,7 +188,7 @@ The frontend needs **zero changes**: the workbench operates generically on kind/
 The suite lives in `tests/` and runs as standalone scripts (no pytest): `uv run python tests/test_e2e.py`. Each API test spins up an isolated backend + mock LLM, so no real API key is needed. Real-game smokes are opt-in via `GT_TEST_*` environment variables (see `tests/README.md`) and self-skip when unset. Coverage:
 
 - **12-step E2E** (spins up an isolated backend instance + mock LLM; no real API key needed): settings connectivity → project creation/engine detection → extract → filter → human translation → glossary → batch MT (concurrent) → stats/CSV → inject → per-item content verification (command-chain expansion, index shifts, compact format) → patch read-back → TM hits
-- **Per-engine integration**: PGMMV decrypt/inject/letterLayout; Unity AutoTranslator cache format / equal-length patch / font replacement full chain; Tyrano asar IO / repack; asset extraction across three engines (real-game smoke tests auto-skip when the env vars are unset)
+- **Per-engine integration**: PGMMV decrypt/inject/letterLayout; Unity AutoTranslator cache format / equal-length patch / font replacement full chain, IL2CPP DummyDll orchestration & caching; Tyrano asar IO / repack; Godot PCK parse / stream-repack / `.ks`+JSON extract+inject; asset extraction across three engines (real-game smoke tests auto-skip when the env vars are unset)
 - **API**: directory browsing, MTool export, glossary batch import with conflict arbitration, settings persistence, media-extraction background jobs
 
 ## Dependency Management (uv)
@@ -198,7 +205,8 @@ uv run <cmd>                             # run any command inside .venv, no acti
 - Tyrano: v1 does not extract text inside macro arguments (e.g. tags carrying a text param); `[iscript]/[html]` code blocks, `scenario/old/` backups, `_preview` drafts and pure-punctuation noise lines are excluded; asar repack is a streaming sequential copy (~tens of seconds for a 1 GB archive); if a release enables asar integrity checks and the repacked asar fails to boot, use the “extracted overlay directory” layout instead (an `app/` dir takes priority over the asar)
 - Extraction scope/limits for RMMV: see the extractor’s docstring (route-embedded scripts, 357-deep nested params, etc.)
 - PGMMV: text baked into images is out of scope (edit `Resources/img` separately); verify font-atlas rendering on device after letterLayout expansion; the `pgmdec` wheel targets win_amd64/py3.11 — other platforms follow the hints in `backend/engines/pgmmv/crypto.py`
-- Unity: IL2CPP static extraction not supported yet (roadmap: Il2CppDumper + dummy dlls); large games need a full AssetStudioMod load (2.7 GB ≈ 2–4 min, extract request blocks); equal-length patch only covers byte-equal translations — others go through the AutoTranslator runtime route or manual UABEA editing; **AutoTranslator requires an all-ASCII game path** (with CJK paths every Mono HarmonyX hook fails, BepInEx#318); MTool does not support Unity, related artifacts removed
+- Unity: IL2CPP static extraction requires a configured Il2CppDumper (otherwise the error recommends the runtime route); if metadata is too new/encrypted or the dumper fails, try Cpp2IL / the AtiDev17 fork; large games need a full AssetStudioMod load (2.7 GB ≈ 2–4 min, extract request blocks); equal-length patch only covers byte-equal translations — others go through the AutoTranslator runtime route or manual UABEA editing; **AutoTranslator requires an all-ASCII game path** (with CJK paths every Mono HarmonyX hook fails, BepInEx#318); MTool does not support Unity, related artifacts removed
+- Godot: unencrypted/uncompressed PCK v4 and Tyrano `.ks`/JSON titles only; encrypted PCKs and `.gdc`/`.scn` decompilation are out of built-in scope (use GodotPCKExplorer / GDRE Tools); repacking is a streaming whole-archive copy (tens of seconds for ~1 GB); verify the repacked PCK loads in-game on Windows/Proton
 - Asset extraction: first Unity export of a large game takes minutes and disk space (DAINSLAVE-class videos ≈ 2.7 GB; cached CG extraction < 5 s in practice); jobs run in background threads and are cancellable; Sprite and Texture2D overlap in atlases (filtering can be added later); job state lives in memory — a backend restart loses in-flight jobs (produced files remain)
 - If a batch MT response count mismatches the input, the whole batch is marked failed (reduce batch_size or retry in UI)
 - Single-user local tool: no auth, listens on 127.0.0.1 only

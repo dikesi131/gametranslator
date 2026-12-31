@@ -159,6 +159,10 @@ DEFAULT_SETTINGS = {
     "fallback_providers": "bing,mymemory,google",
     # AssetStudioMod CLI 路径（Unity 提取依赖；留空自动发现 tools/04-Unity/）
     "assetstudio_cli_path": "",
+    # Il2CppDumper 路径（IL2CPP 静态提取生成 DummyDll；留空自动发现 tools/04-Unity/）
+    "il2cpp_dumper_path": "",
+    # 运行 .dll 版 Il2CppDumper 的 dotnet 命令/路径；留空用 PATH 中的 dotnet
+    "il2cpp_dumper_runtime": "",
     # RPG Maker 运行时汉化（Hendrix）外部工具路径；留空自动发现 tools/ 或 ~/softwares
     "rpgmaker_installer_path": "",
     "hendrix_plugin_path": "",

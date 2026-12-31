@@ -20,7 +20,9 @@ uv run python tests/test_e2e.py
 | `test_settings_persistence.py` | `config.json` 双写/恢复、机翻跳过分类 |
 | `test_pgmmv.py` | PGMMV 识别、明文提取/回填、letterLayout、补丁回读 |
 | `test_tyrano.py` | asar 读写、散目录/asar 游戏提取与回填 |
+| `test_godot.py` | Godot PCK 解析/流式重打包、`.ks`+JSON 提取回填、真实游戏只读重打包冒烟 |
 | `test_unity.py` | AutoTranslator 缓存、识别/启发式、等长补丁、真实游戏注入 |
+| `test_il2cpp.py` | IL2CPP DummyDll 编排（Il2CppDumper 两种参数风格）、缓存复用与错误提示 |
 | `test_media.py` | RMMV 加解密、PGMMV 明文透传、真实游戏 CG 导出 |
 | `test_media_api.py` | 资源提取后台任务 API |
 | `test_free_web.py` | 免费翻译 provider 解析、占位符保护、拒译识别、链式降级（默认不联网） |
@@ -42,6 +44,7 @@ uv run python tests/test_e2e.py
 | `GT_TEST_UNITY_GAME` | Unity Mono 游戏根目录（真实提取/注入测试） |
 | `GT_TEST_PGMMV_GAME` | 加密的 PGMMV 游戏根目录 |
 | `GT_TEST_TYRANO_GAME` | asar 版 Tyrano 游戏根目录 |
+| `GT_TEST_GODOT_GAME` | Godot PCK 游戏根目录（真实提取 + 临时目录重打包冒烟，不写原 PCK） |
 | `GT_TEST_FONT` | 字体替换测试用的 TTF/TTC 路径 |
 | `GT_TEST_ONLINE` | 设为 `1` 时允许 `test_free_web.py` 做一次真实免费接口冒烟 |
 

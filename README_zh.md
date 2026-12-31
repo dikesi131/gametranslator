@@ -2,7 +2,7 @@
 
 > **[English](README.md)** | 中文
 
-「提取 → 机翻 → 校对 → 回填」一体化的本地 Web 应用。当前支持 **RPG Maker MV/MZ**、**Pixel Game Maker MV**、**Unity（Mono 后端）** 与 **TyranoScript**，引擎适配层可扩展至其他引擎（吉里吉里/Ren'Py/Unreal…）。
+「提取 → 机翻 → 校对 → 回填」一体化的本地 Web 应用。当前支持 **RPG Maker MV/MZ**、**Pixel Game Maker MV**、**Unity（Mono / IL2CPP）**、**TyranoScript** 与 **Godot（PCK 内 Tyrano .ks / JSON）**，引擎适配层可扩展至其他引擎（吉里吉里/Ren'Py/Unreal…）。
 
 技术栈：FastAPI + SQLite 后端 · Vue 3 + Element Plus 前端 · OpenAI 兼容翻译接口。
 
@@ -33,14 +33,14 @@ uv run ruff format backend run.py   # 格式化
 uv run ty check backend             # 类型检查
 ```
 
-> 独立部署提示：RMMV 提取脚本已内置于仓库；Unity 提取需自行下载 [AssetStudioMod](https://github.com/aelurum/AssetStudioMod) CLI 并在「设置 → 引擎工具」填写路径（或放入工作区 `tools/04-Unity/`）。
+> 独立部署提示：RMMV 提取脚本已内置于仓库；Unity 提取需自行下载 [AssetStudioMod](https://github.com/aelurum/AssetStudioMod) CLI 并在「设置 → 引擎工具」填写路径（或放入工作区 `tools/04-Unity/`）；IL2CPP 静态提取另需 [Il2CppDumper](https://github.com/Perfare/Il2CppDumper)（可执行文件或 .dll + dotnet，同样可放 `tools/04-Unity/` 自动发现）；Godot PCK 读写为内置纯 Python，无外部依赖。
 >
-> 跨平台提示：`uv sync` 会从 `vendor/` 安装当前平台对应的 `pgmdec` 轮子（Linux x86_64 / Windows x64，CPython 3.11）。Linux/macOS 做 Unity 静态提取需官方 AssetStudioMod CLI（net10 构建）+ .NET 10 Runtime。BepInEx/XUnity AutoTranslator 运行时补丁仅支持 Windows；Linux 原生请用等长/字体静态方案，或用 Proton 运行游戏。
+> 跨平台提示：`uv sync` 会从 `vendor/` 安装当前平台对应的 `pgmdec` 轮子（Linux x86_64 / Windows x64，CPython 3.11）。Linux/macOS 做 Unity 静态提取需官方 AssetStudioMod CLI（net10 构建）+ .NET 10 Runtime；Linux 下 Il2CppDumper 可用 .dll 版配合 dotnet 运行（在设置填写 dotnet 路径）。BepInEx/XUnity AutoTranslator 运行时补丁仅支持 Windows；Linux 原生请用等长/字体静态方案，或用 Proton 运行游戏。
 
 ## 使用流程
 
 1. **设置**页：选预设或填 Base URL / API Key / 模型名（任何 OpenAI 兼容接口：DeepSeek、GPT、通义、硅基流动、本地 Ollama+sakura 等），点「测试连接」确认。设置**双层持久化**：数据库 + `config.json`（重置数据库或迁移机器后，启动时自动从文件恢复，无需重新配置）
-2. **游戏库**页：输入目录（如 `~/telegames`）扫描，列出每个游戏的引擎与汉化状态（已内置中文 / 已打中文补丁 / 运行时 CSV / 有 MTool 翻译文件待导入 / 部分汉化 / 未汉化 / 暂不支持）及判断依据；可直接加入项目或打开已有项目。扫描会检查 `StreamingAssets/Lang`、BepInEx、`game_messages.csv`、`翻译文件.json`、假名比例等
+2. **游戏库**页：输入目录（如 `~/telegames`）扫描，列出每个游戏的引擎与汉化状态（已内置中文 / 已打中文补丁 / 运行时 CSV / 有 MTool 翻译文件待导入 / 部分汉化 / 未汉化 / 暂不支持）及判断依据；可直接加入项目或打开已有项目。扫描会检查 `StreamingAssets/Lang`、BepInEx/插件 README、`game_messages.csv`、`翻译文件.json`、Godot PCK 内 `.ks`/JSON、假名比例等
 3. **项目**页新建项目：填游戏目录，或点「浏览」打开目录选择器选取（服务端浏览本机目录，可识别的 MV/MZ 游戏目录带标记）；自动识别引擎，创建后自动提取入库
    - **导入已有翻译**（项目行「导入」）：上传或选择 `翻译文件.json`（MTool）/ `game_messages.csv` / TSV；预览精确匹配与片段条目数（自动跳过 MTool 元数据），可导入项目条目、合并到游戏 CSV，或两者
    - **说话人名字**（RPG Maker）：扫描 MV 的 `\N<名字>` 标签与 MZ Show Text 说话人名，列出缺失项并合并进 `game_messages.csv`（运行时 → 说话人名字）
@@ -75,8 +75,9 @@ translator/
 │   │   ├── jsonpath.py       #   json_path 构造/解析（各适配器共用）
 │   │   ├── rpgmaker/         #   MV/MZ：提取 + 回填 + Hendrix CSV + 名字扫描 + 覆盖率检查
 │   │   ├── pgmmv/            #   Pixel Game Maker MV：Twofish 解密 + locale 文本 + letterLayout 扩充
-│   │   └── unity/            #   Unity(Mono)：AssetStudioMod + StreamingAssets 语言表 + 回填策略
-│   │   └── tyrano/           #   TyranoScript：纯 Python asar 读写 + .ks 行级提取/回填
+│   │   ├── unity/            #   Unity（Mono/IL2CPP）：AssetStudioMod + Il2CppDumper + StreamingAssets 语言表 + 回填策略
+│   │   ├── tyrano/           #   TyranoScript：纯 Python asar 读写 + .ks 行级提取/回填（ks.py 与 Godot 共用）
+│   │   └── godot/            #   Godot：纯 Python PCK 解析/流式重打包 + PCK 内 .ks/JSON 提取回填
 │   ├── inventory.py          # 游戏库扫描：引擎 + 汉化状态识别
 │   ├── importer.py           # 导入 MTool JSON / game_messages.csv / TSV
 │   ├── media/                  # 资源提取核心（CG/音频/视频，三引擎分发，CLI 与工作台 API 共用）
@@ -105,14 +106,20 @@ translator/
   - 解密：`pgmdec`（Twofish-CBC + Weakfish key 解密，10MB 级 project.json 秒解；win/py3.11 由 uv 依赖自动安装）
   - 提取：`text.<locale>` 字典（textList 全局文本 + 场景/对象内嵌），kind=`text`，context 带 locale 与作用域名
   - 回填：译文原位覆盖源 locale 键（通常 ja_JP）；**自动扩充 letterLayout 字体字符集**（否则中文字形渲染缺失）；输出明文 project.json（引擎按 `enc` 文件头判断，无需重加密）
-- **Unity（Mono）支持**：
+- **Unity（Mono / IL2CPP）支持**：
   - 提取：子进程调用 AssetStudioMod CLI（jsonDump + `--assembly-folder` 从游戏 DLL 还原 TypeTree），按「字段名白/黑名单 + CJK 值」启发式抽取 TMP `m_text`（kind=`unity_text`）与 SO 数据字段（kind=`unity_field`）
-  - 回填三策略（可多选）：**AutoTranslator 缓存**（BepInEx 运行时翻译补丁，转义规则与 XUnity 源码一致）/ **等长字节补丁**（译文与原文 UTF-8 等字节时直接改资产，实测游戏可正常加载）/ **字体替换**（UnityPy 换 Font 资产 m_FontData 为中文字体，解决 TMP Dynamic 字体豆腐块）。MTool 开发者已明确不支持 Unity，故不提供 MTool 产物
-  - 依赖：AssetStudioMod CLI（`tools/04-Unity/` 已装，路径可在设置页配置）；IL2CPP 游戏可识别但暂不支持静态提取（提示走运行时路线）
+  - IL2CPP：配置 Il2CppDumper 后先生成 `DummyDll`（按 GameAssembly + metadata 指纹缓存，兼容经典位置参数与 AtiDev17 `-i/-m/-o` 两种风格），再把 `--assembly-folder` 指向 DummyDll 交给 AssetStudioMod；未配置 Dumper 时提示走 BepInEx 6 IL2CPP + AutoTranslator 运行时方案
+  - 回填策略（可多选）：**AutoTranslator 缓存**（BepInEx 运行时翻译补丁，转义规则与 XUnity 源码一致）/ **等长字节补丁**（译文与原文 UTF-8 等字节时直接改资产，实测游戏可正常加载）/ **字体替换**（UnityPy 换 Font 资产 m_FontData 为中文字体，解决 TMP Dynamic 字体豆腐块）/ **StreamingAssets 语言表写回**（`unity_lang`，保留注释与 BOM）。MTool 开发者已明确不支持 Unity，故不提供 MTool 产物
+  - 依赖：AssetStudioMod CLI（`tools/04-Unity/` 已装，路径可在设置页配置）；IL2CPP 另需 Il2CppDumper（设置页或 `tools/04-Unity/Il2CppDumper*/`）
 - **TyranoScript 支持**：
   - 提取：`data/scenario/*.ks` 逐行解析（对白行 kind=`tyrano_text`、`#说话人` kind=`tyrano_name`；行内 `[l]/[p]/[r]` 控制标签原位保留；自动排除 `scenario/old/` 备份与 `_preview` 预览稿）；数据在 `resources/app.asar` 内时按头 JSON 偏移只读 .ks，秒级完成
   - 回填：散目录布局输出译后 .ks 覆盖；asar 布局默认**流式重打包 app.asar**（仅重写被改 .ks），或 `layout="dir"` 全解包 app 覆盖目录（Electron 优先加载 app 目录，绕开 asar 完整性校验）
   - HTML 渲染无字体缺字问题；识别特征：`*_tyrano_data.sav` / `tyrano/`+`data/` / readme 自报 / asar 头含 tyrano 树
+- **Godot 支持**：
+  - 识别：游戏目录内 magic 为 `GDPC` 的未加密 `*.pck`（例如通过 tyrano_export/tyrano_bridge 打包的 Tyrano 场景）；游戏库扫描会解析 PCK 内 `.ks`/JSON 并按假名比例判断汉化状态
+  - 提取：PCK 内 `tyrano/data/scenario/**/*.ks`（复用 Tyrano 行级解析，kind=`tyrano_text`/`tyrano_name`，排除 `old/` 与 `_preview`）以及 `data/chapters/`、`data/recollections/`、`minigame/run_game/data/stages/` JSON 中玩家可见的 `title`/`name`（kind=`godot_json`）
+  - 回填：只替换译文涉及的 `.ks`/JSON，其余文件按原始字节流式拷贝并重算 offset/size/md5，更新目录偏移；补丁模式输出新 PCK + 安装说明，直接覆盖模式先备份 `.pck.bak-telegames`；未修改文件不重写、非法定位不会写出坏包
+  - 限制：仅支持未加密/未压缩 PCK v4；加密 PCK 提示改用 GodotPCKExplorer / GDRE Tools
 - **资源一键提取（CG/音频/视频）**：`backend/media/` 核心库，两种入口共用同一实现，自动识别引擎：
   - **工作台**：项目行「资源」按钮 → 勾选类别/输出目录（Unity 项目另可选音频/图片转码格式）→ 后台任务 + 实时进度条 + 可取消（`/media/extract|status|stop`）→ 完成通知带分类汇总
   - **CLI**：`scripts/media_extract.py`，适合批处理/无 UI 场景
@@ -181,7 +188,7 @@ uv run python scripts/media_extract.py <游戏目录> -o <输出> --kinds cg,aud
 测试位于 `tests/`，全部是独立脚本（不用 pytest）：`uv run python tests/test_e2e.py`。每个 API 测试都会拉起隔离后端 + mock LLM，无需真实 API key。真实游戏冒烟通过 `GT_TEST_*` 环境变量开启（见 `tests/README.md`），未设置时自动跳过。覆盖范围：
 
 - **E2E 12 步**（自动拉起隔离后端实例 + 模拟 LLM，无需真实 API key）：设置连通 → 建项目/引擎识别 → 提取 → 筛选 → 人工翻译 → 术语表 → 批量机翻（并发）→ 统计/CSV → 回填 → 内容逐项验证（指令链扩展、索引位移、紧凑格式）→ 补丁回读 → 翻译记忆命中
-- **引擎集成**：PGMMV 解密/回填/letterLayout 扩充；Unity AutoTranslator 缓存格式/等长补丁/字体替换全链路；Tyrano asar 读写/重打包；资源提取三引擎（含真实游戏条件冒烟，未设置环境变量时自动跳过）
+- **引擎集成**：PGMMV 解密/回填/letterLayout 扩充；Unity AutoTranslator 缓存格式/等长补丁/字体替换全链路、IL2CPP DummyDll 编排与缓存；Tyrano asar 读写/重打包；Godot PCK 解析/流式重打包/`.ks`+JSON 提取回填；资源提取三引擎（含真实游戏条件冒烟，未设置环境变量时自动跳过）
 - **API**：目录浏览、MTool 导出、术语批量导入冲突裁决、设置持久化、资源提取后台任务
 
 ## 依赖管理（uv）
@@ -201,7 +208,8 @@ uv run <cmd>                             # 在 .venv 中运行任意命令，无
 
 - 提取范围与局限见 `tools/01-RPGMaker/scripts/README.md`（移动路线内嵌脚本、357 嵌套参数等）
 - PGMMV：图片内嵌文字不在文本回填范围（需另行修图替换 Resources/img）；letterLayout 扩充后建议实机验证字体图集渲染；`pgmdec` 依赖为 win_amd64/py3.11 平台 wheel，其他平台需按 `backend/engines/pgmmv/crypto.py` 提示自行安装
-- Unity：IL2CPP 暂不支持静态提取（二期：Il2CppDumper + dummy dll）；大型游戏提取需 AssetStudioMod 全量加载（2.7GB ≈ 2~4 分钟，提取请求会阻塞等待）；等长静态补丁只覆盖字节等长的译文，不等长文本走 AutoTranslator 运行时方案或 UABEA 手工；**AutoTranslator 要求游戏路径全 ASCII**（含中文/日文路径时 Mono 的 HarmonyX 钩子全部失败，BepInEx#318）；MTool 不支持 Unity，已移除相关产物
+- Unity：IL2CPP 静态提取需配置 Il2CppDumper（未配置时提示走运行时路线）；metadata 版本过新/加密或 Dumper 失败时可换 Cpp2IL / AtiDev17 分支；大型游戏提取需 AssetStudioMod 全量加载（2.7GB ≈ 2~4 分钟，提取请求会阻塞等待）；等长静态补丁只覆盖字节等长的译文，不等长文本走 AutoTranslator 运行时方案或 UABEA 手工；**AutoTranslator 要求游戏路径全 ASCII**（含中文/日文路径时 Mono 的 HarmonyX 钩子全部失败，BepInEx#318）；MTool 不支持 Unity，已移除相关产物
+- Godot：仅支持未加密/未压缩的 PCK v4 与 Tyrano `.ks`/JSON 标题；加密 PCK、`.gdc`/`.scn` 反编译不在内置范围（可借助 GodotPCKExplorer / GDRE Tools）；重打包为流式整包拷贝（1GB 级约数十秒）；PCK 加载效果需在 Windows/Proton 实机启动确认
 - 资源提取：Unity 大型游戏首次导出耗时数分钟且占磁盘（DAINSLAVE 视频 2.7GB 级；有缓存后 CG 提取实测 <5s），任务在后台线程执行、可随时取消；Sprite 与 Texture2D 有图集重复，只要立绘/背景时可后续加过滤；任务状态存内存，重启后端后进行中任务丢失（产物文件保留）
 - 机翻返回数量与输入不符时整批记为失败（可调小 batch_size 或在界面重试）
 - 单用户本地工具：无鉴权，仅监听 127.0.0.1
