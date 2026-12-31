@@ -128,7 +128,9 @@ async def _read_items(file: UploadFile):
     try:
         raw = (await file.read()).decode("utf-8-sig")
     except UnicodeDecodeError as exc:
-        raise HTTPException(400, t("文件不是 UTF-8 编码（请另存为 UTF-8 后重试）: {exc}", exc=exc)) from exc
+        raise HTTPException(
+            400, t("文件不是 UTF-8 编码（请另存为 UTF-8 后重试）: {exc}", exc=exc)
+        ) from exc
     name = (file.filename or "").lower()
     try:
         if name.endswith(".csv"):

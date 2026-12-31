@@ -115,7 +115,9 @@ class TyranoAdapter(EngineAdapter):
     def extract(self, game_dir, options=None):
         found = self.find_root(game_dir)
         if not found:
-            raise RuntimeError(t("不是可识别的 TyranoScript 游戏目录: {game_dir}", game_dir=game_dir))
+            raise RuntimeError(
+                t("不是可识别的 TyranoScript 游戏目录: {game_dir}", game_dir=game_dir)
+            )
         root, info = found
         ks_sources = self._ks_sources(info)  # [(rel_posix, bytes)]
         entries = []
@@ -164,7 +166,9 @@ class TyranoAdapter(EngineAdapter):
         options = options or {}
         found = self.find_root(game_dir)
         if not found:
-            raise RuntimeError(t("不是可识别的 TyranoScript 游戏目录: {game_dir}", game_dir=game_dir))
+            raise RuntimeError(
+                t("不是可识别的 TyranoScript 游戏目录: {game_dir}", game_dir=game_dir)
+            )
         root, info = found
         asar_src = info["asar"] if (info["asar"] and not info["data_dir"]) else None
         app_root = info["app_dir"] or (info["data_dir"].parent if info["data_dir"] else root)

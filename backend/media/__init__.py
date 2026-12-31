@@ -57,10 +57,15 @@ def extract_media(
     """
     eid, _ = detect_engine(game_dir)
     if eid is None:
-        raise ValueError(t("无法识别引擎（支持 RPG Maker MV/MZ、PGMMV、Unity）: {game_dir}", game_dir=game_dir))
+        raise ValueError(
+            t("无法识别引擎（支持 RPG Maker MV/MZ、PGMMV、Unity）: {game_dir}", game_dir=game_dir)
+        )
     if eid in ("tyrano", "godot"):
         raise ValueError(
-            t("引擎 {eid} 暂不支持资源一键提取；请用对应解包工具（asar / GodotPCKTool / GDRE Tools）", eid=eid)
+            t(
+                "引擎 {eid} 暂不支持资源一键提取；请用对应解包工具（asar / GodotPCKTool / GDRE Tools）",
+                eid=eid,
+            )
         )
     kinds = tuple(k for k in ALL_KINDS if k in set(kinds))
     if not kinds:

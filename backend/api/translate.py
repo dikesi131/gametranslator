@@ -80,7 +80,7 @@ def start_translate(pid: int, req: TranslateReq):
     active = jobs.find_active(pid)
     if active is not None:
         raise HTTPException(
-            409, t("该项目已有任务正在运行：{kind}", kind=active.get('title') or active.get('kind'))
+            409, t("该项目已有任务正在运行：{kind}", kind=active.get("title") or active.get("kind"))
         )
     if req.retry_failed:
         prev = jobs.latest_job(pid, "translate")
@@ -102,7 +102,9 @@ def start_translate(pid: int, req: TranslateReq):
         provider_names(provider.get("fallback_providers"))
     )
     if not llm_ready and not fallback_on:
-        raise HTTPException(400, t("请先在【设置】中配置 LLM Base URL 与模型名，或开启免费接口降级"))
+        raise HTTPException(
+            400, t("请先在【设置】中配置 LLM Base URL 与模型名，或开启免费接口降级")
+        )
 
     # 批量机翻跳过分类（设置页可配；显式 ids 时不生效）
     skip_kinds = tuple(
@@ -145,7 +147,8 @@ def start_translate(pid: int, req: TranslateReq):
         )
     except jobs.ProjectBusyError as exc:
         raise HTTPException(
-            409, t("该项目已有任务正在运行：{kind}", kind=exc.job.get('title') or exc.job.get('kind'))
+            409,
+            t("该项目已有任务正在运行：{kind}", kind=exc.job.get("title") or exc.job.get("kind")),
         ) from exc
     return job
 

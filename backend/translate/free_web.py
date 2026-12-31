@@ -270,7 +270,12 @@ class MyMemoryFreeTranslator(FreeProvider):
                 resp.raise_for_status()
                 data = resp.json()
                 if str(data.get("responseStatus")) != "200":
-                    raise ValueError(t("MyMemory 响应异常: {responseStatus}", responseStatus=data.get('responseStatus')))
+                    raise ValueError(
+                        t(
+                            "MyMemory 响应异常: {responseStatus}",
+                            responseStatus=data.get("responseStatus"),
+                        )
+                    )
                 translated = html.unescape(
                     str((data.get("responseData") or {}).get("translatedText") or "")
                 )

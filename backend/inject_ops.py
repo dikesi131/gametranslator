@@ -26,6 +26,7 @@ PREVIEW_LOCK = threading.RLock()
 class RollbackConflict(ValueError):
     """回填后游戏文件又被改动。API 层转成 409，前端按状态码分支，不再匹配中文消息文本。"""
 
+
 def _project(pid: int) -> dict:
     p = db.query_one("SELECT * FROM projects WHERE id=?", (pid,))
     if not p:

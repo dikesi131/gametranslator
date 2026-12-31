@@ -284,7 +284,11 @@ def replace_apply(pid: int, req: ReplaceReq):
     if req.expected_count is not None and int(req.expected_count) != len(matches):
         raise HTTPException(
             409,
-            t("匹配数量已变化（预览 {expected_count}，当前 {matches}），请重新预览", expected_count=req.expected_count, matches=len(matches)),
+            t(
+                "匹配数量已变化（预览 {expected_count}，当前 {matches}），请重新预览",
+                expected_count=req.expected_count,
+                matches=len(matches),
+            ),
         )
     if not matches:
         return {"updated": 0, "count": 0}

@@ -70,7 +70,9 @@ def read_csv(path: Path):
         header = list(reader.fieldnames or [])
         rows = [{k: (v or "") for k, v in row.items() if k is not None} for row in reader]
     if "Original" not in header and "jp" not in header:
-        raise ValueError(t("{path} 不是 Hendrix game_messages.csv（缺少 Original/jp 列）", path=path))
+        raise ValueError(
+            t("{path} 不是 Hendrix game_messages.csv（缺少 Original/jp 列）", path=path)
+        )
     for col in HEADER:
         if col not in header:
             header.append(col)

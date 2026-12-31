@@ -18,7 +18,7 @@ def normalize_newlines(text):
 def parse_mtool_json(text):
     data = json.loads(text)
     if not isinstance(data, dict):
-        raise ValueError(t("MTool 翻译文件应为 {\"原文\": \"译文\"} 对象"))
+        raise ValueError(t('MTool 翻译文件应为 {"原文": "译文"} 对象'))
     total = len(data)
     pairs = {}
     skipped = 0
@@ -39,7 +39,9 @@ def parse_game_messages_csv(text):
     source_col = "Original" if "Original" in header else ("jp" if "jp" in header else None)
     target_col = next((c for c in ("zh_TW", "zh_CN", "zh", "en") if c in header), None)
     if not source_col or not target_col:
-        raise ValueError(t("无法识别 CSV 列（需要 Original/jp + zh_TW 等）: {header}", header=header))
+        raise ValueError(
+            t("无法识别 CSV 列（需要 Original/jp + zh_TW 等）: {header}", header=header)
+        )
     pairs = {}
     total = 0
     for row in reader:

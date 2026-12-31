@@ -31,11 +31,18 @@ def start_media_extract(pid: int, req: MediaExtractReq):
         raise HTTPException(404, t("项目不存在"))
     kinds = [k for k in ALL_KINDS if k in set(req.kinds)]
     if not kinds:
-        raise HTTPException(400, t("非法 kinds: {kinds}（可选 {ALL_KINDS}）", kinds=req.kinds, ALL_KINDS=','.join(ALL_KINDS)))
+        raise HTTPException(
+            400,
+            t(
+                "非法 kinds: {kinds}（可选 {ALL_KINDS}）",
+                kinds=req.kinds,
+                ALL_KINDS=",".join(ALL_KINDS),
+            ),
+        )
     active = jobs.find_active(pid)
     if active is not None:
         raise HTTPException(
-            409, t("该项目已有任务正在运行：{kind}", kind=active.get('title') or active.get('kind'))
+            409, t("该项目已有任务正在运行：{kind}", kind=active.get("title") or active.get("kind"))
         )
 
     game_dir = Path(p["game_dir"])
@@ -59,7 +66,8 @@ def start_media_extract(pid: int, req: MediaExtractReq):
         )
     except jobs.ProjectBusyError as exc:
         raise HTTPException(
-            409, t("该项目已有任务正在运行：{kind}", kind=exc.job.get('title') or exc.job.get('kind'))
+            409,
+            t("该项目已有任务正在运行：{kind}", kind=exc.job.get("title") or exc.job.get("kind")),
         ) from exc
     return job
 

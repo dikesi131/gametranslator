@@ -76,7 +76,9 @@ def create_project(req: ProjectCreate):
     if eid is None:
         raise HTTPException(
             400,
-            t("无法识别引擎：目前支持 RPG Maker MV/MZ（data/System.json 或 www/data/System.json）、Pixel Game Maker MV（Resources/data/project.json）、Unity（UnityPlayer.dll + *_Data）、TyranoScript（*_tyrano_data.sav / tyrano/ + data/scenario / app.asar 内 tyrano 树）与 Godot（未加密 .pck，含 Tyrano .ks / JSON）"),
+            t(
+                "无法识别引擎：目前支持 RPG Maker MV/MZ（data/System.json 或 www/data/System.json）、Pixel Game Maker MV（Resources/data/project.json）、Unity（UnityPlayer.dll + *_Data）、TyranoScript（*_tyrano_data.sav / tyrano/ + data/scenario / app.asar 内 tyrano 树）与 Godot（未加密 .pck，含 Tyrano .ks / JSON）"
+            ),
         )
     name = req.name.strip() or game_dir.name
     db.execute(
@@ -160,7 +162,7 @@ def extract_start(pid: int):
     active = jobs.find_active(pid)
     if active is not None:
         raise HTTPException(
-            409, t("该项目已有任务正在运行：{kind}", kind=active.get('title') or active.get('kind'))
+            409, t("该项目已有任务正在运行：{kind}", kind=active.get("title") or active.get("kind"))
         )
     try:
         return jobs.start_job(
@@ -173,7 +175,8 @@ def extract_start(pid: int):
         )
     except jobs.ProjectBusyError as exc:
         raise HTTPException(
-            409, t("该项目已有任务正在运行：{kind}", kind=exc.job.get('title') or exc.job.get('kind'))
+            409,
+            t("该项目已有任务正在运行：{kind}", kind=exc.job.get("title") or exc.job.get("kind")),
         ) from exc
 
 
@@ -295,7 +298,9 @@ def inject_preview(pid: int, req: InjectReq):
                 fields={"cancellable": True},
             )
         except jobs.ProjectBusyError as exc:
-            raise HTTPException(409, t("该项目已有任务正在运行：{title}", title=exc.job.get('title'))) from exc
+            raise HTTPException(
+                409, t("该项目已有任务正在运行：{title}", title=exc.job.get("title"))
+            ) from exc
     try:
         return inject_ops.preview_inject(
             pid, mode=req.mode, out_dir=req.out_dir, options=req.options
@@ -335,7 +340,9 @@ def inject(pid: int, req: InjectReq):
                 fields={"cancellable": False},
             )
         except jobs.ProjectBusyError as exc:
-            raise HTTPException(409, t("该项目已有任务正在运行：{title}", title=exc.job.get('title'))) from exc
+            raise HTTPException(
+                409, t("该项目已有任务正在运行：{title}", title=exc.job.get("title"))
+            ) from exc
     try:
         return inject_ops.execute_inject(
             pid,

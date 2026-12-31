@@ -74,14 +74,20 @@ def _package_info(package: Path, engine: str) -> dict:
     version_file = next((p for p in version_candidates if p.is_file()), None)
     if cheat_dir is None or version_file is None:
         raise ValueError(
-            t("{package} 不包含 {engine_key} 版 Cheat UI（期望 mv/www/cheat 或 mz/cheat）", package=package, engine_key=engine_key)
+            t(
+                "{package} 不包含 {engine_key} 版 Cheat UI（期望 mv/www/cheat 或 mz/cheat）",
+                package=package,
+                engine_key=engine_key,
+            )
         )
     if not (cheat_dir / "init" / "import.js").is_file():
         raise ValueError(t("Cheat UI 包缺少 init/import.js: {cheat_dir}", cheat_dir=cheat_dir))
     info = _read_version_json(version_file)
     version = str(info.get("version") or "").strip()
     if not version:
-        raise ValueError(t("Cheat UI 版本文件缺少 version: {version_file}", version_file=version_file))
+        raise ValueError(
+            t("Cheat UI 版本文件缺少 version: {version_file}", version_file=version_file)
+        )
     return {
         "package_dir": package,
         "cheat_dir": cheat_dir,
@@ -103,7 +109,12 @@ def _bundled_package_info(engine: str) -> dict:
     if engine_key not in ("MV", "MZ"):
         raise ValueError(t("不支持的 RPG Maker 引擎: {engine}", engine=engine))
     if not (BUNDLED_CHEAT_DIR / "init" / "import.js").is_file():
-        raise ValueError(t("内置增强版 Cheat UI 资产缺失: {BUNDLED_CHEAT_DIR}", BUNDLED_CHEAT_DIR=BUNDLED_CHEAT_DIR))
+        raise ValueError(
+            t(
+                "内置增强版 Cheat UI 资产缺失: {BUNDLED_CHEAT_DIR}",
+                BUNDLED_CHEAT_DIR=BUNDLED_CHEAT_DIR,
+            )
+        )
     version_file = BUNDLED_DIR / f"version-{engine_key.lower()}.json.tmpl"
     if not version_file.is_file():
         raise ValueError(t("内置增强版版本模板缺失: {version_file}", version_file=version_file))

@@ -161,7 +161,11 @@ def analyze(
                         row,
                         "glossary_miss",
                         "warning",
-                        t("原文包含术语「{g_term}」，译文未使用「{g_tr}」", g_term=g_term, g_tr=g_tr),
+                        t(
+                            "原文包含术语「{g_term}」，译文未使用「{g_tr}」",
+                            g_term=g_term,
+                            g_tr=g_tr,
+                        ),
                     )
                     break
         if s_norm in conflict_sources:

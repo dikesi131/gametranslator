@@ -73,7 +73,9 @@ class OpenAICompatTranslator:
         content = data["choices"][0]["message"]["content"]
         arr = self._parse_array(content)
         if len(arr) != len(items):
-            raise ValueError(t("模型返回数量({arr})与输入({items})不一致", arr=len(arr), items=len(items)))
+            raise ValueError(
+                t("模型返回数量({arr})与输入({items})不一致", arr=len(arr), items=len(items))
+            )
         return {items[i][0]: arr[i] for i in range(len(items))}
 
     @staticmethod

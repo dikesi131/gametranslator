@@ -243,7 +243,7 @@ def main():
             assert (mv_game / "www" / "cheat" / "js" / "runtime" / "EventActivation.js").is_file()
             # 单面板：main.js 仍只有一段 loader
             main_now = (mv_game / "www" / "js" / "main.js").read_text(encoding="utf-8")
-            assert main_now.count("cheatScript.src = \"cheat/init/import.js\"") == 1, main_now
+            assert main_now.count('cheatScript.src = "cheat/init/import.js"') == 1, main_now
 
         print("=== CHEAT UI TESTS PASSED ===")
     finally:

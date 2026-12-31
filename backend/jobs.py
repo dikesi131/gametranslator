@@ -129,7 +129,9 @@ def start_job(
 
     # 复制请求线程的 contextvar（含界面语言），否则工作线程里的 t() 只会返回中文
     ctx = contextvars.copy_context()
-    threading.Thread(target=ctx.run, args=(runner,), daemon=True, name=f"gt-{kind}-{job_id}").start()
+    threading.Thread(
+        target=ctx.run, args=(runner,), daemon=True, name=f"gt-{kind}-{job_id}"
+    ).start()
     return job
 
 

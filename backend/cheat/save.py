@@ -362,7 +362,15 @@ def _int_value(value, label: str, minimum: int, maximum: int) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError(t("{label} 必须是整数", label=label))
     if value < minimum or value > maximum:
-        raise ValueError(t("{label} 超出范围（{minimum}~{maximum}）: {value}", label=label, minimum=minimum, maximum=maximum, value=value))
+        raise ValueError(
+            t(
+                "{label} 超出范围（{minimum}~{maximum}）: {value}",
+                label=label,
+                minimum=minimum,
+                maximum=maximum,
+                value=value,
+            )
+        )
     return value
 
 
