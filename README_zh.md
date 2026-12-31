@@ -131,7 +131,7 @@ translator/
 - **Unity（Mono / IL2CPP）支持**：
   - 提取：子进程调用 AssetStudioMod CLI（jsonDump + `--assembly-folder` 从游戏 DLL 还原 TypeTree），按「字段名白/黑名单 + CJK 值」启发式抽取 TMP `m_text`（kind=`unity_text`）与 SO 数据字段（kind=`unity_field`）
   - IL2CPP：配置 Il2CppDumper 后先生成 `DummyDll`（按 GameAssembly + metadata 指纹缓存，兼容经典位置参数与 AtiDev17 `-i/-m/-o` 两种风格），再把 `--assembly-folder` 指向 DummyDll 交给 AssetStudioMod；未配置 Dumper 时提示走 BepInEx 6 IL2CPP + AutoTranslator 运行时方案
-  - 回填策略（可多选）：**AutoTranslator 缓存**（BepInEx 运行时翻译补丁，转义规则与 XUnity 源码一致）/ **等长字节补丁**（译文与原文 UTF-8 等字节时直接改资产，实测游戏可正常加载）/ **字体替换**（UnityPy 换 Font 资产 m_FontData 为中文字体，解决 TMP Dynamic 字体豆腐块）/ **StreamingAssets 语言表写回**（`unity_lang`，保留注释与 BOM）。MTool 开发者已明确不支持 Unity，故不提供 MTool 产物
+  - 回填策略（可多选）：**AutoTranslator 缓存**（BepInEx 运行时翻译补丁，转义规则与 XUnity 的实际行为对齐，属自有实现、未复制其代码）/ **等长字节补丁**（译文与原文 UTF-8 等字节时直接改资产，实测游戏可正常加载）/ **字体替换**（UnityPy 换 Font 资产 m_FontData 为中文字体，解决 TMP Dynamic 字体豆腐块）/ **StreamingAssets 语言表写回**（`unity_lang`，保留注释与 BOM）。MTool 开发者已明确不支持 Unity，故不提供 MTool 产物
   - 依赖：AssetStudioMod CLI（`tools/04-Unity/` 已装，路径可在设置页配置）；IL2CPP 另需 Il2CppDumper（设置页或 `tools/04-Unity/Il2CppDumper*/`）
 - **TyranoScript 支持**：
   - 提取：`data/scenario/*.ks` 逐行解析（对白行 kind=`tyrano_text`、`#说话人` kind=`tyrano_name`；行内 `[l]/[p]/[r]` 控制标签原位保留；自动排除 `scenario/old/` 备份与 `_preview` 预览稿）；数据在 `resources/app.asar` 内时按头 JSON 偏移只读 .ks，秒级完成

@@ -25,6 +25,10 @@ below are **not** covered by that license and remain under their own upstream te
   1 BSD-2-Clause、1 ISC。无 copyleft 组件。
 - 逆向/解包类外部工具（AssetStudioMod、Il2CppDumper、GodotPCKExplorer、GDRE Tools）
   **不随本仓库分发**，由用户自行从上游获取，因此其许可不进入本项目的产物。
+- Unity 运行时汉化链上的组件同样**不随本仓库分发**：BepInEx、XUnity.AutoTranslator
+  由用户自行安装，本仓库只实现调用与其转义/格式行为的对齐逻辑（自有实现，未复制上游代码）。
+- Hendrix（`Hendrix_Localization.js`）是**付费闭源**插件，仓库内没有任何副本，
+  只有读取用户本机路径的安装/管理代码。
 
 ## 再分发时须保留 / Attribution to retain
 
