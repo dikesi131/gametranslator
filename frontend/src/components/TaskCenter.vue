@@ -26,8 +26,8 @@
         <div class="muted small">
           {{ job.stage || '' }}
           <template v-if="job.total"> · {{ job.done }} / {{ job.total }}</template>
-          <template v-if="job.failed"> · 失败 {{ job.failed }}</template>
-          <template v-if="job.skipped"> · 跳过 {{ job.skipped }}</template>
+          <template v-if="job.failed"> · {{ $t('失败 {0}', { 0: job.failed }) }}</template>
+          <template v-if="job.skipped"> · {{ $t('跳过 {0}', { 0: job.skipped }) }}</template>
         </div>
         <div v-if="job.error" class="err small">{{ job.error }}</div>
         <div class="task-foot">
@@ -86,7 +86,7 @@ async function poll() {
 async function cancel(job) {
   try {
     await api.post(`/api/tasks/${job.id}/cancel`)
-    ElMessage.info('已发送取消请求')
+    ElMessage.info(t('已发送取消请求'))
     poll()
   } catch { /* 已提示 */ }
 }

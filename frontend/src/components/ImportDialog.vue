@@ -1,22 +1,19 @@
 <template>
   <el-dialog
     :model-value="modelValue"
-    title="导入已有翻译"
+    :title="$t('导入已有翻译')"
     width="720px"
     append-to-body
     @update:model-value="emit('update:modelValue', $event)"
     @open="onOpen"
   >
-    <div class="muted small" style="margin-bottom: 10px">
-      支持 MTool JSON（{"原文":"译文"}）、game_messages.csv、TSV（原文⇥译文）。
-      MTool 元数据行会自动过滤。
-    </div>
+    <div class="muted small" style="margin-bottom: 10px">{{ $t('支持 MTool JSON（{"原文":"译文"}）、game_messages.csv、TSV（原文⇥译文）。 MTool 元数据行会自动过滤。') }}</div>
 
     <el-form label-width="110px">
-      <el-form-item label="游戏内文件">
+      <el-form-item :label="$t('游戏内文件')">
         <el-select
           v-model="selectedPath"
-          placeholder="选择检测到的现有翻译文件"
+          :placeholder="$t('选择检测到的现有翻译文件')"
           style="width: 100%"
           :disabled="!!uploadFile"
           @change="previewPath"
@@ -28,55 +25,49 @@
             :value="c.path"
           />
         </el-select>
-        <div class="muted small" style="margin-top: 4px">
-          找不到？也可以直接上传文件：
-          <input type="file" accept=".json,.csv,.tsv,.txt" @change="onFileChange" />
+        <div class="muted small" style="margin-top: 4px">{{ $t('找不到？也可以直接上传文件：') }}<input type="file" accept=".json,.csv,.tsv,.txt" @change="onFileChange" />
         </div>
       </el-form-item>
     </el-form>
 
     <div v-if="preview" class="preview-box">
-      <div>
-        文件 <b>{{ preview.file }}</b>（{{ preview.kind }}）：
-        有效条目 <b>{{ preview.summary.valid }}</b> / {{ preview.summary.total }}
-        <span v-if="preview.summary.skipped" class="muted">（过滤 {{ preview.summary.skipped }} 条）</span>
+      <div>{{ $t('文件') }}<b>{{ preview.file }}</b>（{{ preview.kind }}）：
+        {{ $t('有效条目') }} <b>{{ preview.summary.valid }}</b> / {{ preview.summary.total }}
+        <span v-if="preview.summary.skipped" class="muted">{{ $t('（过滤 {0} 条）', { 0: preview.summary.skipped }) }}</span>
       </div>
-      <div class="muted small" style="margin-top: 4px">
-        精确匹配项目条目 <b>{{ preview.preview.matched_entries }}</b> 条 ·
-        未匹配片段 <b>{{ preview.preview.unmatched_fragments }}</b> 条 ·
-        将更新 <b>{{ preview.preview.would_update }}</b> · 已相同 {{ preview.preview.unchanged }} ·
-        受保护（已翻/已校对）{{ preview.preview.protected }}
+      <div class="muted small" style="margin-top: 4px">{{ $t('精确匹配项目条目') }}<b>{{ preview.preview.matched_entries }}</b>{{ $t('条 · 未匹配片段') }}<b>{{ preview.preview.unmatched_fragments }}</b>{{ $t('条 · 将更新') }}<b>{{ preview.preview.would_update }}</b> · {{ $t('已相同') }} {{ preview.preview.unchanged }} ·
+        {{ $t('受保护（已翻/已校对）') }} {{ preview.preview.protected }}
       </div>
     </div>
 
-    <el-empty v-else-if="!loading" description="请选择游戏内文件或上传文件" :image-size="60" />
+    <el-empty v-else-if="!loading" :description="$t('请选择游戏内文件或上传文件')" :image-size="60" />
 
     <el-form v-if="preview" label-width="110px" style="margin-top: 8px">
-      <el-form-item label="导入目标">
+      <el-form-item :label="$t('导入目标')">
         <el-radio-group v-model="target">
-          <el-radio value="db">项目条目（精确匹配）</el-radio>
-          <el-radio value="csv" :disabled="!isRpgmaker">游戏 game_messages.csv</el-radio>
-          <el-radio value="both" :disabled="!isRpgmaker">两者</el-radio>
+          <el-radio value="db">{{ $t('项目条目（精确匹配）') }}</el-radio>
+          <el-radio value="csv" :disabled="!isRpgmaker">{{ $t('游戏 game_messages.csv') }}</el-radio>
+          <el-radio value="both" :disabled="!isRpgmaker">{{ $t('两者') }}</el-radio>
         </el-radio-group>
       </el-form-item>
-      <el-form-item label="覆盖已校对">
+      <el-form-item :label="$t('覆盖已校对')">
         <el-switch v-model="overwrite" />
-        <span class="muted small" style="margin-left: 8px">默认保护 done / reviewed 状态的条目</span>
+        <span class="muted small" style="margin-left: 8px">{{ $t('默认保护 done / reviewed 状态的条目') }}</span>
       </el-form-item>
     </el-form>
 
     <pre v-if="resultLog" class="result-log">{{ resultLog }}</pre>
 
     <template #footer>
-      <el-button @click="close">关闭</el-button>
-      <el-button type="primary" :loading="busy" :disabled="!preview" @click="doApply">
-        应用导入
-      </el-button>
+      <el-button @click="close">{{ $t('关闭') }}</el-button>
+      <el-button type="primary" :loading="busy" :disabled="!preview" @click="doApply">{{ $t('应用导入') }}</el-button>
     </template>
   </el-dialog>
 </template>
 
 <script setup>
+import { t } from '../i18n'
+
 import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
@@ -173,7 +164,7 @@ async function doApply() {
       })
     }
     resultLog.value = JSON.stringify(r, null, 2)
-    ElMessage.success('导入完成')
+    ElMessage.success(t('导入完成'))
     emit('done', r)
   } catch { /* 已提示 */ } finally {
     busy.value = false

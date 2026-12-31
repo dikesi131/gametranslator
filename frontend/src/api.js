@@ -1,4 +1,5 @@
 import { ElMessage } from 'element-plus'
+import { i18n } from './i18n'
 
 const TOKEN_KEY = 'gt_api_token'
 
@@ -33,6 +34,8 @@ const token = captureToken()
 function authHeaders(extra = {}) {
   return {
     ...(token ? { 'X-GT-Token': token } : {}),
+    'X-GT-Locale': i18n.locale,
+    'Accept-Language': i18n.locale,
     ...extra,
   }
 }

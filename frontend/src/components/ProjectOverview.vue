@@ -3,7 +3,7 @@
     <template #header>
       <div class="overview-head">
         <b>{{ $t('overview.title') }}</b>
-        <el-button size="small" text :loading="loading" @click="load">刷新</el-button>
+        <el-button size="small" text :loading="loading" @click="load">{{ $t('刷新') }}</el-button>
       </div>
     </template>
 
@@ -11,56 +11,55 @@
       <div class="step-grid">
         <div class="step-box" :class="{ done: data.stats?.total > 0 }">
           <div class="step-title">{{ $t('overview.step.extract') }}</div>
-          <div class="muted small">共 {{ data.stats?.total || 0 }} 条文本</div>
-          <el-button size="small" text type="primary" @click="$emit('action', 'extract')">重新提取</el-button>
+          <div class="muted small">{{ $t('共 {0} 条文本', { 0: data.stats?.total || 0 }) }}</div>
+          <el-button size="small" text type="primary" @click="$emit('action', 'extract')">{{ $t('重新提取') }}</el-button>
         </div>
         <div class="step-box" :class="{ done: data.stats?.total && data.stats?.translated >= data.stats?.total }">
           <div class="step-title">{{ $t('overview.step.translate') }}</div>
           <div class="muted small">
-            已译 {{ data.stats?.translated || 0 }} / {{ data.stats?.total || 0 }}
-            · 机翻待校 {{ data.stats?.by_status?.mt || 0 }}
+            {{ $t('已译 {0} / {1}', { 0: data.stats?.translated || 0, 1: data.stats?.total || 0 }) }}
+            · {{ $t('机翻待校 {0}', { 0: data.stats?.by_status?.mt || 0 }) }}
           </div>
-          <div class="muted small">字符进度 {{ charPct }}%</div>
-          <el-button size="small" text type="primary" @click="$emit('action', 'translate')">去翻译</el-button>
+          <div class="muted small">{{ $t('字符进度 {0}%', { 0: charPct }) }}</div>
+          <el-button size="small" text type="primary" @click="$emit('action', 'translate')">{{ $t('去翻译') }}</el-button>
         </div>
         <div class="step-box" :class="{ done: !data.stats?.by_status?.mt && data.stats?.translated >= data.stats?.total && data.stats?.total > 0 }">
           <div class="step-title">{{ $t('overview.step.review') }}</div>
-          <div class="muted small">已翻 {{ data.stats?.by_status?.done || 0 }} · 已校对 {{ data.stats?.by_status?.reviewed || 0 }}</div>
-          <el-button size="small" text type="primary" @click="$emit('action', 'review')">查看机翻</el-button>
+          <div class="muted small">{{ $t('已翻 {0} · 已校对 {1}', { 0: data.stats?.by_status?.done || 0, 1: data.stats?.by_status?.reviewed || 0 }) }}</div>
+          <el-button size="small" text type="primary" @click="$emit('action', 'review')">{{ $t('查看机翻') }}</el-button>
         </div>
         <div class="step-box" :class="{ done: data.qa_summary?.total === 0 }">
           <div class="step-title">{{ $t('overview.step.qa') }}</div>
           <div class="muted small">
-            {{ data.qa_summary?.total || 0 }} 个问题
-            <template v-if="data.qa_summary?.by_severity?.error"> · 错误 {{ data.qa_summary.by_severity.error }}</template>
+            {{ $t('{0} 个问题', { 0: data.qa_summary?.total || 0 }) }}
+            <template v-if="data.qa_summary?.by_severity?.error"> · {{ $t('错误 {0}', { 0: data.qa_summary.by_severity.error }) }}</template>
           </div>
-          <el-button size="small" text type="primary" @click="$emit('action', 'qa')">打开 QA</el-button>
+          <el-button size="small" text type="primary" @click="$emit('action', 'qa')">{{ $t('打开 QA') }}</el-button>
         </div>
         <div class="step-box" :class="{ done: data.latest_inject?.status === 'succeeded' }">
           <div class="step-title">{{ $t('overview.step.inject') }}</div>
           <div class="muted small">
             <template v-if="data.latest_inject">
-              最近：{{ data.latest_inject.status }}
-              （{{ data.latest_inject.entries_applied || 0 }} 条）
+              {{ $t('最近：{0}（{1} 条）', { 0: data.latest_inject.status, 1: data.latest_inject.entries_applied || 0 }) }}
             </template>
-            <template v-else>尚未回填</template>
+            <template v-else>{{ $t('尚未回填') }}</template>
           </div>
-          <el-button size="small" text type="primary" @click="$emit('action', 'inject')">预览并回填</el-button>
+          <el-button size="small" text type="primary" @click="$emit('action', 'inject')">{{ $t('预览并回填') }}</el-button>
         </div>
       </div>
 
       <div class="overview-meta">
         <el-tag size="small" :type="data.llm_configured ? 'success' : 'warning'">
-          模型：{{ data.llm_configured ? '已配置' : '未配置' }}
+          {{ $t('模型：{0}', { 0: data.llm_configured ? $t('已配置') : $t('未配置') }) }}
         </el-tag>
         <el-tag size="small" :type="data.external_tools?.assetstudio?.available ? 'success' : 'info'">
-          Unity 工具：{{ data.external_tools?.assetstudio?.available ? '可用' : '未配置' }}
+          {{ $t('Unity 工具：{0}', { 0: data.external_tools?.assetstudio?.available ? $t('可用') : $t('未配置') }) }}
         </el-tag>
         <el-tag v-if="data.active_job" size="small" type="warning">
-          运行中：{{ data.active_job.title || data.active_job.kind }}
+          {{ $t('运行中：{0}', { 0: data.active_job.title || data.active_job.kind }) }}
         </el-tag>
         <span v-if="data.next_action" class="muted small">
-          建议下一步：{{ data.next_action.label }}（{{ data.next_action.reason }}）
+          {{ $t('建议下一步：{0}（{1}）', { 0: data.next_action.label, 1: data.next_action.reason }) }}
         </span>
       </div>
 
@@ -71,7 +70,7 @@
         class="next-action"
       >
         <template #title>
-          <b>下一步：{{ data.next_action.label }}</b>
+          <b>{{ $t('下一步：{0}', { 0: data.next_action.label }) }}</b>
           <span class="muted small" style="margin-left: 8px">{{ data.next_action.reason }}</span>
           <el-button
             size="small"
@@ -88,6 +87,8 @@
 </template>
 
 <script setup>
+import { t } from '../i18n'
+
 import { computed, onMounted, ref, watch } from 'vue'
 import { api } from '../api'
 

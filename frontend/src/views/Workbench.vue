@@ -12,12 +12,12 @@
           <div class="muted small path">{{ project.game_dir }}</div>
         </div>
         <div class="stats">
-          <el-statistic title="总条目" :value="stats.total || 0" />
-          <el-statistic title="已翻译" :value="stats.translated || 0" />
-          <el-statistic title="机翻待校" :value="stats.by_status?.mt || 0" />
-          <el-statistic title="已校对" :value="stats.by_status?.reviewed || 0" />
+          <el-statistic :title="$t('总条目')" :value="stats.total || 0" />
+          <el-statistic :title="$t('已翻译')" :value="stats.translated || 0" />
+          <el-statistic :title="$t('机翻待校')" :value="stats.by_status?.mt || 0" />
+          <el-statistic :title="$t('已校对')" :value="stats.by_status?.reviewed || 0" />
           <div class="progress-wrap">
-            <div class="muted small mb">按字符进度</div>
+            <div class="muted small mb">{{ $t('按字符进度') }}</div>
             <el-progress :percentage="charPct" :stroke-width="10" />
           </div>
         </div>
@@ -32,31 +32,31 @@
         <el-select v-model="filter.kind" placeholder="kind" clearable style="width: 150px" @change="reload(1)">
           <el-option v-for="k in kinds" :key="k" :label="k" :value="k" />
         </el-select>
-        <el-select v-model="filter.file" placeholder="文件" clearable filterable style="width: 190px" @change="reload(1)">
+        <el-select v-model="filter.file" :placeholder="$t('文件')" clearable filterable style="width: 190px" @change="reload(1)">
           <el-option v-for="f in files" :key="f" :label="f" :value="f" />
         </el-select>
-        <el-select v-model="filter.status" placeholder="状态" clearable style="width: 120px" @change="reload(1)">
-          <el-option label="未翻" value="new" />
-          <el-option label="机翻" value="mt" />
-          <el-option label="已翻" value="done" />
-          <el-option label="已校对" value="reviewed" />
+        <el-select v-model="filter.status" :placeholder="$t('状态')" clearable style="width: 120px" @change="reload(1)">
+          <el-option :label="$t('未翻')" value="new" />
+          <el-option :label="$t('机翻')" value="mt" />
+          <el-option :label="$t('已翻')" value="done" />
+          <el-option :label="$t('已校对')" value="reviewed" />
         </el-select>
-        <el-input v-model="filter.q" placeholder="搜索原文/译文…" clearable style="width: 200px"
+        <el-input v-model="filter.q" :placeholder="$t('搜索原文/译文…')" clearable style="width: 200px"
                   @keyup.enter="reload(1)" @clear="reload(1)" />
-        <el-button type="primary" @click="reload(1)">查询</el-button>
-        <el-button @click="resetFilter">重置</el-button>
+        <el-button type="primary" @click="reload(1)">{{ $t('查询') }}</el-button>
+        <el-button @click="resetFilter">{{ $t('重置') }}</el-button>
         <div class="spacer" />
         <el-button type="warning" :disabled="job?.running" @click="startTranslate">
           <el-icon><MagicStick /></el-icon>
-          {{ selection.length ? `机翻选中 ${selection.length} 条` : '机翻全部未翻译' }}
+          {{ selection.length ? $t('机翻选中 {0} 条', { 0: selection.length }) : $t('机翻全部未翻译') }}
         </el-button>
         <el-dropdown :disabled="!selection.length" @command="bulkStatus">
-          <el-button>标记选中<el-icon><ArrowDown /></el-icon></el-button>
+          <el-button>{{ $t('标记选中') }}<el-icon><ArrowDown /></el-icon></el-button>
           <template #dropdown>
             <el-dropdown-menu>
-              <el-dropdown-item command="done">已翻</el-dropdown-item>
-              <el-dropdown-item command="reviewed">已校对</el-dropdown-item>
-              <el-dropdown-item command="new">未翻（清除状态）</el-dropdown-item>
+              <el-dropdown-item command="done">{{ $t('已翻') }}</el-dropdown-item>
+              <el-dropdown-item command="reviewed">{{ $t('已校对') }}</el-dropdown-item>
+              <el-dropdown-item command="new">{{ $t('未翻（清除状态）') }}</el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>
@@ -76,43 +76,41 @@
             <el-tag size="small" :type="kindTag(row.kind)">{{ row.kind }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="位置 / 上下文" width="210">
+        <el-table-column :label="$t('位置 / 上下文')" width="210">
           <template #default="{ row }">
             <el-tooltip placement="top" :content="`${row.file}\n${row.json_path}\n${ctxText(row)}`">
               <span class="muted small ellipsis">{{ row.file }}<br />{{ ctxShort(row) }}</span>
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column label="原文" min-width="250">
+        <el-table-column :label="$t('原文')" min-width="250">
           <template #default="{ row }"><div class="cell-text">{{ row.source }}</div></template>
         </el-table-column>
-        <el-table-column label="译文" min-width="250">
-          <template #header>
-            译文
-            <el-tooltip placement="top"
-                        content="Ctrl+Enter：未翻→已翻（需已输入译文）；机翻→已校对。已翻/已校对状态仅保存文本，不再流转。Ctrl+↑/↓：跳到上一条/下一条（页边界自动翻页）">
+        <el-table-column :label="$t('译文')" min-width="250">
+          <template #header>{{ $t('译文') }}<el-tooltip placement="top"
+                        :content="$t('Ctrl+Enter：未翻→已翻（需已输入译文）；机翻→已校对。已翻/已校对状态仅保存文本，不再流转。Ctrl+↑/↓：跳到上一条/下一条（页边界自动翻页）')">
               <el-icon class="th-hint"><QuestionFilled /></el-icon>
             </el-tooltip>
           </template>
           <template #default="{ row }">
             <el-input v-model="row.translation" type="textarea" :autosize="{ minRows: 1, maxRows: 6 }"
                       @blur="saveEntry(row)" @keydown.ctrl.enter.prevent="quickConfirm(row)"
-                      placeholder="点击输入译文，失焦自动保存；Ctrl+Enter 保存并流转；Ctrl+↑/↓ 切换上/下一条" />
+                      :placeholder="$t('点击输入译文，失焦自动保存；Ctrl+Enter 保存并流转；Ctrl+↑/↓ 切换上/下一条')" />
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="106">
+        <el-table-column :label="$t('状态')" width="106">
           <template #default="{ row }">
             <el-select v-model="row.status" size="small" @change="saveEntry(row)">
-              <el-option label="未翻" value="new" />
-              <el-option label="机翻" value="mt" />
-              <el-option label="已翻" value="done" />
-              <el-option label="已校对" value="reviewed" />
+              <el-option :label="$t('未翻')" value="new" />
+              <el-option :label="$t('机翻')" value="mt" />
+              <el-option :label="$t('已翻')" value="done" />
+              <el-option :label="$t('已校对')" value="reviewed" />
             </el-select>
           </template>
         </el-table-column>
-        <el-table-column label="详情" width="72" fixed="right">
+        <el-table-column :label="$t('详情')" width="72" fixed="right">
           <template #default="{ row }">
-            <el-button size="small" text type="primary" @click="openEntryDetail(row)">上下文</el-button>
+            <el-button size="small" text type="primary" @click="openEntryDetail(row)">{{ $t('上下文') }}</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -124,73 +122,71 @@
     </el-card>
 
     <!-- 机翻进度 -->
-    <el-dialog v-model="jobDialog" title="批量机翻" width="440px" :close-on-click-modal="false"
+    <el-dialog v-model="jobDialog" :title="$t('批量机翻')" width="440px" :close-on-click-modal="false"
                :close-on-press-escape="!job?.running" :show-close="!job?.running">
       <el-progress :percentage="jobPct" :stroke-width="20" text-inside
                    :status="job?.error ? 'exception' : job?.running ? '' : 'success'" />
       <p>
-        已完成 {{ job?.done || 0 }} / {{ job?.total || 0 }}
-        <span v-if="job?.tm_hits">（记忆命中 {{ job.tm_hits }}）</span>
-        <span v-if="job?.failed" class="err">，失败 {{ job.failed }}</span>
+        {{ $t('已完成 {0} / {1}', { 0: job?.done || 0, 1: job?.total || 0 }) }}
+        <span v-if="job?.tm_hits">{{ $t('（记忆命中 {0}）', { 0: job.tm_hits }) }}</span>
+        <span v-if="job?.failed" class="err">{{ $t('，失败 {0}', { 0: job.failed }) }}</span>
       </p>
       <p v-if="job?.fallback_done || job?.fallback_failed" class="muted small">
-        免费接口降级：成功 {{ job.fallback_done || 0 }} 条
-        <span v-if="job?.fallback_failed" class="err">，失败 {{ job.fallback_failed }}</span>
-        <span v-if="job?.fallback_only">（未配置 LLM，全部走免费接口）</span>
+        {{ $t('免费接口降级：成功 {0} 条', { 0: job.fallback_done || 0 }) }}
+        <span v-if="job?.fallback_failed" class="err">{{ $t('，失败 {0}', { 0: job.fallback_failed }) }}</span>
+        <span v-if="job?.fallback_only">{{ $t('（未配置 LLM，全部走免费接口）') }}</span>
       </p>
-      <p v-if="job?.skipped" class="muted small">已按「设置 → 机翻跳过分类」排除 {{ job.skipped }} 条（不消耗额度）</p>
-      <p v-if="job?.last_error" class="err small">最近错误: {{ job.last_error }}</p>
-      <p v-if="job?.error" class="err small">任务错误: {{ job.error }}</p>
+      <p v-if="job?.skipped" class="muted small">{{ $t('已按「设置 → 机翻跳过分类」排除 {0} 条（不消耗额度）', { 0: job.skipped }) }}</p>
+      <p v-if="job?.last_error" class="err small">{{ $t('最近错误: {0}', { 0: job.last_error }) }}</p>
+      <p v-if="job?.error" class="err small">{{ $t('任务错误: {0}', { 0: job.error }) }}</p>
       <template #footer>
-        <el-button v-if="job?.running" type="danger" @click="stopJob">停止</el-button>
+        <el-button v-if="job?.running" type="danger" @click="stopJob">{{ $t('停止') }}</el-button>
         <template v-else>
-          <el-button v-if="job?.failed" type="warning" @click="retryFailed">重试失败项（{{ job.failed }}）</el-button>
-          <el-button type="primary" @click="closeJob">完成</el-button>
+          <el-button v-if="job?.failed" type="warning" @click="retryFailed">{{ $t('重试失败项（{0}）', { 0: job.failed }) }}</el-button>
+          <el-button type="primary" @click="closeJob">{{ $t('完成') }}</el-button>
         </template>
       </template>
     </el-dialog>
 
-    <el-drawer v-model="detailOpen" title="条目上下文与建议" size="440px" append-to-body>
-      <div v-if="detailLoading" class="muted small">加载中…</div>
+    <el-drawer v-model="detailOpen" :title="$t('条目上下文与建议')" size="440px" append-to-body>
+      <div v-if="detailLoading" class="muted small">{{ $t('加载中…') }}</div>
       <div v-else-if="detailContext">
         <div class="context-block">
           <div class="muted small">{{ detailContext.entry.kind }} · {{ detailContext.entry.file }}</div>
           <div class="muted small path">{{ detailContext.entry.json_path }}</div>
-          <div class="ctx-label">原文</div>
+          <div class="ctx-label">{{ $t('原文') }}</div>
           <div class="ctx-text">{{ detailContext.entry.source }}</div>
-          <div class="ctx-label">译文</div>
-          <div class="ctx-text">{{ detailContext.entry.translation || '（空）' }}</div>
+          <div class="ctx-label">{{ $t('译文') }}</div>
+          <div class="ctx-text">{{ detailContext.entry.translation || $t('（空）') }}</div>
           <div v-if="ctxEntries.length" class="muted small" style="margin-top: 6px">
-            上下文：{{ ctxEntries.map(([k, v]) => `${k}=${v}`).join(' · ') }}
+            {{ $t('上下文：{0}', { 0: ctxEntries.map(([k, v]) => `${k}=${v}`).join(' · ') }) }}
           </div>
         </div>
 
-        <el-divider content-position="left">术语表建议</el-divider>
+        <el-divider content-position="left">{{ $t('术语表建议') }}</el-divider>
         <div v-if="detailSuggestions?.glossary?.length">
           <div v-for="g in detailSuggestions.glossary" :key="g.term" class="suggest-row">
             <span><b>{{ g.term }}</b> → {{ g.translation }}</span>
             <span>
-              <el-button size="small" text type="primary" @click="applySuggestion(g.translation, false)">替换</el-button>
-              <el-button size="small" text @click="applySuggestion(g.translation, true)">追加</el-button>
+              <el-button size="small" text type="primary" @click="applySuggestion(g.translation, false)">{{ $t('替换') }}</el-button>
+              <el-button size="small" text @click="applySuggestion(g.translation, true)">{{ $t('追加') }}</el-button>
             </span>
           </div>
         </div>
-        <div v-else class="muted small">没有命中的术语</div>
+        <div v-else class="muted small">{{ $t('没有命中的术语') }}</div>
 
-        <el-divider content-position="left">翻译记忆 / 同原文译法</el-divider>
+        <el-divider content-position="left">{{ $t('翻译记忆 / 同原文译法') }}</el-divider>
         <div v-if="detailSuggestions?.tm_exact" class="suggest-row">
           <span>TM：{{ detailSuggestions.tm_exact }}</span>
-          <el-button size="small" text type="primary" @click="applySuggestion(detailSuggestions.tm_exact, false)">替换</el-button>
+          <el-button size="small" text type="primary" @click="applySuggestion(detailSuggestions.tm_exact, false)">{{ $t('替换') }}</el-button>
         </div>
         <div v-for="s in detailSuggestions?.same_source || []" :key="s.translation" class="suggest-row">
-          <span>{{ s.translation }} <span class="muted small">（{{ s.c }} 次 · {{ s.status }}）</span></span>
-          <el-button size="small" text type="primary" @click="applySuggestion(s.translation, false)">使用</el-button>
+          <span>{{ s.translation }} <span class="muted small">{{ $t('（{0} 次 · {1}）', { 0: s.c, 1: s.status }) }}</span></span>
+          <el-button size="small" text type="primary" @click="applySuggestion(s.translation, false)">{{ $t('使用') }}</el-button>
         </div>
-        <div v-if="!detailSuggestions?.tm_exact && !(detailSuggestions?.same_source || []).length" class="muted small">
-          暂无翻译记忆或同原文译法
-        </div>
+        <div v-if="!detailSuggestions?.tm_exact && !(detailSuggestions?.same_source || []).length" class="muted small">{{ $t('暂无翻译记忆或同原文译法') }}</div>
 
-        <el-divider content-position="left">前后文</el-divider>
+        <el-divider content-position="left">{{ $t('前后文') }}</el-divider>
         <div v-for="e in detailContext.before || []" :key="'b' + e.id" class="neighbor-item muted small">
           #{{ e.id }} · {{ e.source }}
         </div>
@@ -203,28 +199,28 @@
       </div>
     </el-drawer>
 
-    <el-dialog v-model="showReplace" title="查找替换" width="640px" append-to-body>
+    <el-dialog v-model="showReplace" :title="$t('查找替换')" width="640px" append-to-body>
       <el-form label-width="90px" size="small">
-        <el-form-item label="查找内容">
-          <el-input v-model="replaceForm.query" placeholder="要查找的文本或正则" />
+        <el-form-item :label="$t('查找内容')">
+          <el-input v-model="replaceForm.query" :placeholder="$t('要查找的文本或正则')" />
         </el-form-item>
-        <el-form-item label="替换为">
-          <el-input v-model="replaceForm.replacement" placeholder="替换后的文本（可空）" />
+        <el-form-item :label="$t('替换为')">
+          <el-input v-model="replaceForm.replacement" :placeholder="$t('替换后的文本（可空）')" />
         </el-form-item>
-        <el-form-item label="范围与字段">
+        <el-form-item :label="$t('范围与字段')">
           <el-space wrap>
             <el-select v-model="replaceForm.scope" style="width: 150px">
-              <el-option label="当前页" value="page" />
-              <el-option label="当前筛选结果" value="filter" />
-              <el-option label="全部项目" value="all" />
+              <el-option :label="$t('当前页')" value="page" />
+              <el-option :label="$t('当前筛选结果')" value="filter" />
+              <el-option :label="$t('全部项目')" value="all" />
             </el-select>
             <el-select v-model="replaceForm.field" style="width: 110px">
-              <el-option label="译文" value="translation" />
-              <el-option label="原文" value="source" />
+              <el-option :label="$t('译文')" value="translation" />
+              <el-option :label="$t('原文')" value="source" />
             </el-select>
-            <el-checkbox v-model="replaceForm.use_regex">正则</el-checkbox>
-            <el-checkbox v-model="replaceForm.case_sensitive">区分大小写</el-checkbox>
-            <el-checkbox v-model="replaceForm.translated_only">仅已有译文</el-checkbox>
+            <el-checkbox v-model="replaceForm.use_regex">{{ $t('正则') }}</el-checkbox>
+            <el-checkbox v-model="replaceForm.case_sensitive">{{ $t('区分大小写') }}</el-checkbox>
+            <el-checkbox v-model="replaceForm.translated_only">{{ $t('仅已有译文') }}</el-checkbox>
           </el-space>
         </el-form-item>
       </el-form>
@@ -232,19 +228,17 @@
         v-if="replacePreview"
         type="info"
         :closable="false"
-        :title="`预览匹配 ${replacePreview.count} 条`"
+        :title="$t('预览匹配 {0} 条', { 0: replacePreview.count })"
       />
       <el-table v-if="replacePreview?.samples?.length" :data="replacePreview.samples" size="small" border max-height="220" style="margin-top: 8px">
         <el-table-column prop="entry_id" label="#" width="56" />
-        <el-table-column prop="before" label="替换前" show-overflow-tooltip />
-        <el-table-column prop="after" label="替换后" show-overflow-tooltip />
+        <el-table-column prop="before" :label="$t('替换前')" show-overflow-tooltip />
+        <el-table-column prop="after" :label="$t('替换后')" show-overflow-tooltip />
       </el-table>
       <template #footer>
-        <el-button @click="showReplace = false">取消</el-button>
-        <el-button :loading="replaceLoading" @click="previewReplace">预览</el-button>
-        <el-button type="primary" :loading="replaceBusy" :disabled="!replacePreview?.count" @click="applyReplace">
-          确认替换
-        </el-button>
+        <el-button @click="showReplace = false">{{ $t('取消') }}</el-button>
+        <el-button :loading="replaceLoading" @click="previewReplace">{{ $t('预览') }}</el-button>
+        <el-button type="primary" :loading="replaceBusy" :disabled="!replacePreview?.count" @click="applyReplace">{{ $t('确认替换') }}</el-button>
       </template>
     </el-dialog>
 
@@ -254,6 +248,8 @@
 </template>
 
 <script setup>
+import { t } from '../i18n'
+
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -331,7 +327,7 @@ function ctxShort(row) {
   if (c.map) parts.push(c.map)
   if (c.event_name) parts.push(c.event_name)
   if (c.record_name) parts.push(c.record_name)
-  if (c.lines > 1) parts.push(`${c.lines}行`)
+  if (c.lines > 1) parts.push(t('{0}行', [c.lines]))
   return parts.join(' · ') || row.json_path.split('.').pop()
 }
 
@@ -382,7 +378,7 @@ function saveEntry(row) {
   }, 250))
 }
 
-const STATUS_LABEL = { new: '未翻', mt: '机翻', done: '已翻', reviewed: '已校对' }
+const STATUS_LABEL = { new: t('未翻'), mt: t('机翻'), done: t('已翻'), reviewed: t('已校对') }
 
 // Ctrl+↑/↓：焦点跳到上一条/下一条译文输入框（到页边界自动翻页；移动时旧行失焦自动保存）
 const translationInputs = () =>
@@ -430,10 +426,10 @@ async function quickConfirm(row) {
   clearTimeout(saveTimers.get(row.id))
   const text = (row.translation || '').trim()
   if (row.status === 'new' && !text) {
-    return ElMessage.warning('请先输入译文，再按 Ctrl+Enter 标记「已翻」')
+    return ElMessage.warning(t('请先输入译文，再按 Ctrl+Enter 标记「已翻」'))
   }
   if (row.status === 'mt' && !text) {
-    return ElMessage.warning('译文为空，无法标记「已校对」')
+    return ElMessage.warning(t('译文为空，无法标记「已校对」'))
   }
   const prev = row.status
   const target = { new: 'done', mt: 'reviewed' }[prev] || prev
@@ -443,9 +439,9 @@ async function quickConfirm(row) {
     })
     row.status = r.status
     if (target !== prev) {
-      ElMessage.success(`#${row.id} 已保存并标记「${STATUS_LABEL[target]}」`)
+      ElMessage.success(t('#{0} 已保存并标记「{1}」', [row.id, STATUS_LABEL[target]]))
     } else {
-      ElMessage.info(`「${STATUS_LABEL[prev] || prev}」不参与快捷键流转，已仅保存译文`)
+      ElMessage.info(t('「{0}」不参与快捷键流转，已仅保存译文', [STATUS_LABEL[prev] || prev]))
     }
     stats.value = await api.get(`/api/projects/${pid}/stats`)
   } catch { /* 已提示 */ }
@@ -455,7 +451,7 @@ async function bulkStatus(status) {
   const r = await api.post('/api/entries/bulk-status', {
     ids: selection.value.map((e) => e.id), status,
   })
-  ElMessage.success(`已更新 ${r.updated} 条`)
+  ElMessage.success(t('已更新 {0} 条', [r.updated]))
   reload()
 }
 
@@ -484,7 +480,7 @@ function applySuggestion(text, append) {
     ? `${row.translation}${row.translation.endsWith('\n') ? '' : ' '}${text}`
     : text
   saveEntry(row)
-  ElMessage.success(append ? '已追加建议并保存' : '已替换译文并保存')
+  ElMessage.success(append ? t('已追加建议并保存') : t('已替换译文并保存'))
 }
 
 function openReplace() {
@@ -526,7 +522,7 @@ async function previewReplace() {
   replacePreview.value = null
   try {
     replacePreview.value = await api.post(`/api/projects/${pid}/replace/preview`, replacePayload())
-    if (!replacePreview.value.count) ElMessage.info('没有匹配的条目')
+    if (!replacePreview.value.count) ElMessage.info(t('没有匹配的条目'))
   } catch { /* 已提示 */ } finally {
     replaceLoading.value = false
   }
@@ -536,8 +532,8 @@ async function applyReplace() {
   if (!replacePreview.value?.count) return
   try {
     await ElMessageBox.confirm(
-      `将替换 ${replacePreview.value.count} 条内容，请确认范围和替换值。确定继续？`,
-      '确认替换',
+      t('将替换 {0} 条内容，请确认范围和替换值。确定继续？', [replacePreview.value.count]),
+      t('确认替换'),
       { type: 'warning' },
     )
   } catch {
@@ -549,7 +545,7 @@ async function applyReplace() {
       ...replacePayload(),
       expected_count: replacePreview.value.count,
     })
-    ElMessage.success(`已替换 ${r.updated} 条`)
+    ElMessage.success(t('已替换 {0} 条', [r.updated]))
     showReplace.value = false
     await reload()
     overviewRef.value?.reload()
@@ -569,19 +565,19 @@ async function startTranslate() {
     } catch { /* 忽略估算失败 */ }
     if (estimate) {
       if (!estimate.entries) {
-        const skipped = estimate.skipped ? `（已按跳过分类排除 ${estimate.skipped} 条）` : ''
-        return ElMessage.info(`没有需要翻译的条目${skipped}`)
+        const skipped = estimate.skipped ? t('（已按跳过分类排除 {0} 条）', [estimate.skipped]) : ''
+        return ElMessage.info(t('没有需要翻译的条目{0}', [skipped]))
       }
       await ElMessageBox.confirm(
-        `将翻译 ${estimate.entries} 条 / ${estimate.chars} 字符，约 ${estimate.batches} 批请求` +
-          `${estimate.skipped ? `（另跳过 ${estimate.skipped} 条非翻译分类）` : ''}` +
-          `${estimate.fallback_only ? '；当前未配置 LLM，将使用免费接口' : ''}。继续？`,
-        '批量机翻确认',
+        t('将翻译 {0} 条 / {1} 字符，约 {2} 批请求', [estimate.entries, estimate.chars, estimate.batches]) +
+          `${estimate.skipped ? t('（另跳过 {0} 条非翻译分类）', [estimate.skipped]) : ''}` +
+          t('{0}。继续？', [estimate.fallback_only ? t('；当前未配置 LLM，将使用免费接口') : '']),
+        t('批量机翻确认'),
         { type: 'info' },
       )
     }
     const j = await api.post(`/api/projects/${pid}/translate`, body)
-    if (!j.total) return ElMessage.info(j.message || '没有需要翻译的条目')
+    if (!j.total) return ElMessage.info(j.message || t('没有需要翻译的条目'))
     job.value = j
     jobDialog.value = true
     pollJob()
@@ -591,7 +587,7 @@ async function startTranslate() {
 async function retryFailed() {
   try {
     const j = await api.post(`/api/projects/${pid}/translate`, { retry_failed: true })
-    if (!j.total) return ElMessage.info('没有失败条目可重试')
+    if (!j.total) return ElMessage.info(t('没有失败条目可重试'))
     job.value = j
     jobDialog.value = true
     pollJob()
@@ -660,18 +656,18 @@ async function handleOverviewAction(kind) {
   if (kind === 'translate') {
     Object.assign(filter, { status: '', kind: '', file: '', q: '' })
     await reload(1)
-    ElMessage.info('请在上方点击「机翻全部未翻译」或勾选条目后机翻')
+    ElMessage.info(t('请在上方点击「机翻全部未翻译」或勾选条目后机翻'))
     return
   }
   if (kind === 'inject') {
     router.push('/')
-    ElMessage.info('请在项目列表点击「回填」，先预览变更再执行')
+    ElMessage.info(t('请在项目列表点击「回填」，先预览变更再执行'))
     return
   }
   if (kind === 'extract') {
     try {
       await api.post(`/api/projects/${pid}/extract/start`)
-      ElMessage.success('已开始提取任务，可在右上角后台任务查看进度')
+      ElMessage.success(t('已开始提取任务，可在右上角后台任务查看进度'))
       setTimeout(() => {
         overviewRef.value?.reload()
         reload()

@@ -20,7 +20,7 @@
         </el-menu-item>
       </el-menu>
       <div class="aside-foot muted small">
-        <div>{{ i18n.locale }} · Game Translator v{{ appVersion }}</div>
+        <div>Game Translator v{{ appVersion }}</div>
         <el-select
           :model-value="i18n.locale"
           size="small"
